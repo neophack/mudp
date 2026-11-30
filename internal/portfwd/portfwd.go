@@ -465,26 +465,33 @@ func (e *entry) relayTCP(src net.Conn) {
 	defer src.Close()
 
 	var peeked []byte
-	if e.rule.RequireLogin && e.manager != nil {
-		gate := e.manager.authGate
-		if gate != nil {
-			ok := false
-			peeked, ok = gate(e.rule, src)
-			if !ok {
-				// The gate wrote its own response (a redirect or an error). Drain
-				// any bytes the client still has in flight before closing: closing
-				// a socket with unread receive data makes the kernel send RST
-				// instead of FIN, which discards the response we just wrote. A
-				// short bounded drain turns that close into an orderly one.
-				drainConn(src)
-				return
-			}
+	var gate func(Rule, net.Conn) ([]byte, bool)
+	var curRule Rule
+	if e.manager != nil {
+		e.manager.mu.Lock()
+		curRule = e.rule
+		gate = e.manager.authGate
+		e.manager.mu.Unlock()
+	} else {
+		curRule = e.rule
+	}
+	if curRule.RequireLogin && gate != nil {
+		ok := false
+		peeked, ok = gate(curRule, src)
+		if !ok {
+			// The gate wrote its own response (a redirect or an error). Drain
+			// any bytes the client still has in flight before closing: closing
+			// a socket with unread receive data makes the kernel send RST
+			// instead of FIN, which discards the response we just wrote. A
+			// short bounded drain turns that close into an orderly one.
+			drainConn(src)
+			return
 		}
 	}
 
-	dst, err := net.DialTimeout("tcp", e.rule.Target(), dialTimeout)
+	dst, err := net.DialTimeout("tcp", curRule.Target(), dialTimeout)
 	if err != nil {
-		e.logf("port forward %s: dial %s: %v", e.rule.Key(), e.rule.Target(), err)
+		e.logf("port forward %s: dial %s: %v", curRule.Key(), curRule.Target(), err)
 		return
 	}
 	defer dst.Close()

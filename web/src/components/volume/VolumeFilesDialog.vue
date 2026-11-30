@@ -337,5 +337,5 @@ export default {
 .files-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
 .pane-path { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-name { padding: 0; max-width: 100%; }
-.file-name >>> span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 </style>

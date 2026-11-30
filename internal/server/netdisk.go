@@ -503,13 +503,30 @@ func (a *App) netdiskCopy(w http.ResponseWriter, r *http.Request) {
 			if err != nil {
 				continue
 			}
-			size, ok := pathSizeBefore(from, scanDeadline)
-			if !ok {
+			if u.NetdiskQuotaBytes > 0 {
+				// Exact size needed to enforce netdisk quota on copy.
+				sizes[i] = pathSize(from)
+				totalBytes += sizes[i]
+			} else if size, ok := pathSizeBefore(from, scanDeadline); ok {
+				sizes[i] = size
+				totalBytes += size
+			} else {
 				useBytes = false
 				break
 			}
-			sizes[i] = size
-			totalBytes += size
+		}
+		if u.NetdiskQuotaBytes > 0 && totalBytes > 0 {
+			used := a.netdiskUsedEstimate(root)
+			if used+totalBytes > u.NetdiskQuotaBytes {
+				writeErr(w, http.StatusInsufficientStorage, "copy would exceed netdisk quota")
+				return
+			}
+		}
+		if totalBytes > 0 {
+			if free, err := diskFree(root); err == nil && free >= 0 && totalBytes > free {
+				writeErr(w, http.StatusInsufficientStorage, "not enough free disk space")
+				return
+			}
 		}
 	}
 	if useBytes {
@@ -1503,10 +1520,11 @@ func (a *App) netdiskShareSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Token  string   `json:"token"`
-		Paths  []string `json:"paths"`
-		To     string   `json:"to"`
-		Policy string   `json:"policy"`
+		Token    string   `json:"token"`
+		Password string   `json:"password"`
+		Paths    []string `json:"paths"`
+		To       string   `json:"to"`
+		Policy   string   `json:"policy"`
 	}
 	if err := decodeJSON(r, &req); err != nil || req.Token == "" {
 		writeErr(w, http.StatusBadRequest, "token is required")
@@ -1519,6 +1537,10 @@ func (a *App) netdiskShareSave(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusGone
 		}
 		writeErr(w, status, err.Error())
+		return
+	}
+	if err := checkSharePasswordWithFallback(r, share, req.Password); err != nil {
+		writeJSON(w, http.StatusUnauthorized, map[string]any{"error": err.Error(), "needsPassword": true})
 		return
 	}
 	if len(req.Paths) == 0 {
@@ -1613,12 +1635,19 @@ var errShareExpired = fmt.Errorf("external link expired")
 // checkSharePassword verifies the password for password-protected shares.
 // It returns nil when no password is required or the supplied password matches.
 func checkSharePassword(r *http.Request, share store.NetdiskShare) error {
+	return checkSharePasswordWithFallback(r, share, "")
+}
+
+func checkSharePasswordWithFallback(r *http.Request, share store.NetdiskShare, bodyPassword string) error {
 	if !share.HasPassword {
 		return nil
 	}
 	password := r.URL.Query().Get("password")
 	if password == "" {
 		password = r.Header.Get("X-Share-Password")
+	}
+	if password == "" {
+		password = bodyPassword
 	}
 	if password == "" {
 		return fmt.Errorf("password required")
@@ -2017,7 +2046,13 @@ load();
 
 // escapeHTMLAttr escapes a string so it can be safely placed inside a double-quoted HTML attribute.
 func escapeHTMLAttr(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, `"`, `&quot;`), `&`, `&amp;`)
+	return strings.NewReplacer(
+		"&", "&amp;",
+		`"`, "&quot;",
+		"'", "&#39;",
+		"<", "&lt;",
+		">", "&gt;",
+	).Replace(s)
 }
 
 type copyTask struct {

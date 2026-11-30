@@ -24,7 +24,7 @@
           <!-- Upload and Folder-upload are netdisk-only: the backup disk is a
                mirror target and the shared disk has no upload surface of its
                own — files reach it via copy/move. -->
-          <template v-if="mode === 'netdisk'">
+          <template v-if="canMutate() && mode === 'netdisk'">
             <el-button size="small" type="primary" plain @click="pickFiles">{{ tt("netdisk.upload") }}</el-button>
             <el-button size="small" type="primary" plain @click="pickFolder">{{ tt("netdisk.folder") }}</el-button>
             <input ref="filePicker" type="file" multiple hidden @change="onFilesPicked" />
@@ -416,6 +416,7 @@ export default {
     },
     // A regular user may only mkdir inside their own shared-disk subfolder.
     canMkdir() {
+      if (!canMutate()) return false;
       if (this.mode !== "shareddisk") return true;
       if (isAdmin()) return true;
       const own = this.ownFolder;
@@ -1015,8 +1016,8 @@ export default {
 .netdisk-used { margin-left: auto; font-size: 12.5px; color: var(--muted); }
 /* The quota bar rides into the DOM via v-html (quotaHtml), which scoped
    selectors can't reach — go deep, like .name-link above. */
-.netdisk-used >>> .quota-bar { display: inline-block; vertical-align: middle; width: 120px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 0 4px; }
-.netdisk-used >>> .quota-bar span { display: block; height: 100%; background: var(--brand); }
+.netdisk-used :deep(.quota-bar) { display: inline-block; vertical-align: middle; width: 120px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 0 4px; }
+.netdisk-used :deep(.quota-bar span) { display: block; height: 100%; background: var(--brand); }
 .netdisk-card.drag-over { outline: 2px dashed var(--brand); outline-offset: -6px; }
 .netdisk-file { display: flex; align-items: center; gap: 10px; }
 /* Size and fill are baked into the fileicon.js markup: the svgs arrive via
@@ -1030,11 +1031,11 @@ export default {
 .name-link { padding: 0; font-weight: 600; max-width: 100%; }
 /* el-button wraps its label in a span; clip THAT so long file names show an
    ellipsis instead of stretching the row. */
-.name-link >>> span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.name-link :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .name-mobile { color: var(--brand); }
 .card-head h2 { flex: 1; }
 .share-link { color: var(--brand); font-size: 12px; }
->>> .row-muted { opacity: 0.55; }
+:deep(.row-muted) { opacity: 0.55; }
 
 /* Phones: drop the Size and Modified columns and fold both values into the
    meta line under the file name, so the name and the row actions keep the
@@ -1043,7 +1044,7 @@ export default {
   .netdisk-file-meta { display: block; }
   /* Breadcrumb links are 18px-tall text buttons; give fingers a real target. */
   .netdisk-crumbs .el-button { min-height: 28px; padding: 0 4px; }
-  >>> .netdisk-size-col,
-  >>> .netdisk-time-col { display: none; }
+  :deep(.netdisk-size-col),
+  :deep(.netdisk-time-col) { display: none; }
 }
 </style>

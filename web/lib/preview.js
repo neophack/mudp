@@ -86,9 +86,16 @@ async function fetchArrayBuffer(url) {
   return res.arrayBuffer();
 }
 
+const OFFICE_SANITIZE_OPTS = {
+  FORBID_TAGS: ["style", "form", "input", "button", "select", "textarea", "object", "embed"],
+};
+
 function sanitizeInto(html, el) {
   const purifier = window.DOMPurify;
-  el.innerHTML = purifier ? purifier.sanitize(html) : html;
+  if (!purifier || typeof purifier.sanitize !== "function") {
+    throw new Error("DOMPurify unavailable; refusing to render untrusted document HTML");
+  }
+  el.innerHTML = purifier.sanitize(html, OFFICE_SANITIZE_OPTS);
 }
 
 // docx → HTML via mammoth (headings/paragraphs/lists/tables; images inline

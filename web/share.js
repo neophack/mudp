@@ -214,12 +214,12 @@ function renderBreadcrumb(path) {
     nav.appendChild(sep);
     if (isLast) {
       const span = document.createElement("span");
-      span.textContent = escapeHtml(part);
+      span.textContent = part;
       nav.appendChild(span);
     } else {
       const btn = document.createElement("button");
       btn.className = "linklike";
-      btn.textContent = escapeHtml(part);
+      btn.textContent = part;
       btn.onclick = () => loadShare(stripPrefix + target);
       nav.appendChild(btn);
     }
@@ -357,7 +357,7 @@ function renderPicker() {
     });
   }
 
-  $("#pickerHint").textContent = `Will save to: /${escapeHtml(path || "")}`;
+  $("#pickerHint").textContent = `Will save to: /${path || ""}`;
 }
 
 async function pickerMkdir() {
@@ -380,8 +380,10 @@ async function confirmSave() {
   btn.disabled = true;
   btn.classList.add("is-loading");
   try {
+    const headers = state.password ? { "X-Share-Password": state.password } : {};
     const data = await api("/api/netdisk/share/save", {
       method: "POST",
+      headers,
       body: JSON.stringify({ token: state.token, paths, to, policy: "rename" }),
     });
     const saved = data.count || 0;
@@ -415,7 +417,7 @@ function closeLogin() {
 }
 
 function goLogin() {
-  location.href = "/?redirect=" + encodeURIComponent(location.pathname + location.search);
+  location.href = "/?next=" + encodeURIComponent(location.pathname + location.search);
 }
 
 // ---------- Toast ----------
@@ -827,6 +829,10 @@ async function renderText(url, body) {
 // viewer enforces, so a huge log is never pulled into the DOM.
 async function fetchText2MB(url) {
   const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
   const len = Number(res.headers.get("Content-Length") || 0);
   if (len > 2 * 1024 * 1024) {
     throw new Error("This file is larger than 2 MB. Please download it to view.");

@@ -47,7 +47,7 @@ router.beforeEach(async (to, from, next) => {
     const dest = await bootPromise;
     store.booted = true;
     if (dest === "setup") return next("/setup");
-    if (dest === "login") return next("/login");
+    if (dest === "login") return next({ path: "/login", query: to.query });
     if (dest === "pending") return next("/pending");
   }
   // Reflect the current route name into the store for the refresh loop and
@@ -61,7 +61,7 @@ router.beforeEach(async (to, from, next) => {
     if (!store.me && to.name === "pending") return next("/login");
   } else {
     if (store.setupNeeded) return next("/setup");
-    if (!store.me) return next("/login");
+    if (!store.me) return next({ path: "/login", query: to.query });
     if (store.me.pending) return next("/pending");
     if (to.meta.admin && !isAdmin()) return next("/dashboard");
     // Feature-flagged pages (e.g. stacks, closed for regular users by default):

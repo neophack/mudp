@@ -1,7 +1,7 @@
 <template>
   <el-dialog
     :model-value="visible"
-    custom-class="terminal-dialog"
+    class="terminal-dialog"
     width="900px"
     top="4vh"
     append-to-body

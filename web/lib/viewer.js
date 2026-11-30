@@ -20,6 +20,14 @@ const MARKDOWN_SANITIZE_OPTS = {
 // inserting unsanitized HTML.
 export async function renderMarkdownInto(url, body) {
   const res = await fetch(url, { credentials: "same-origin" });
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    throw new Error(data.error || `HTTP ${res.status}`);
+  }
+  const len = Number(res.headers.get("Content-Length") || 0);
+  if (len > 2 * 1024 * 1024) {
+    throw new Error("This file is larger than 2 MB. Please download it to view.");
+  }
   const text = await res.text();
   if (!body.isConnected) return;
   const marked = window.marked;

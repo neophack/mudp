@@ -332,18 +332,41 @@ func (a *App) copyContainerToNetdisk(ctx context.Context, u *store.User, req con
 	if err := os.MkdirAll(destFull, 0750); err != nil {
 		return 0, err
 	}
+	// Remaining quota budget (-1 means unlimited). Enforced while streaming
+	// each tar entry so a user cannot bypass NetdiskQuotaBytes by copying large
+	// files out of a container.
+	remaining := int64(-1)
+	if u.NetdiskQuotaBytes > 0 {
+		used := a.netdiskUsedEstimate(root)
+		remaining = u.NetdiskQuotaBytes - used
+		if remaining <= 0 {
+			return 0, fmt.Errorf("copy would exceed netdisk quota")
+		}
+	}
 	copied := 0
 	for _, src := range req.Paths {
 		rc, _, err := a.docker.ContainerFileDownload(ctx, req.ID, src)
 		if err != nil {
+			if copied > 0 {
+				a.invalidateDirSize(root)
+			}
 			return copied, err
 		}
-		n, err := extractContainerTar(rc, destFull)
+		n, bytesWritten, err := extractContainerTarLimited(rc, destFull, remaining)
 		rc.Close()
+		copied += n
+		if remaining >= 0 {
+			remaining -= bytesWritten
+		}
 		if err != nil {
+			if copied > 0 {
+				a.invalidateDirSize(root)
+			}
 			return copied, err
 		}
-		copied += n
+	}
+	if copied > 0 {
+		a.invalidateDirSize(root)
 	}
 	return copied, nil
 }
@@ -353,15 +376,21 @@ func (a *App) copyContainerToNetdisk(ctx context.Context, u *store.User, req con
 // escape dest via "..". Returns the count of regular files + directories
 // written, so the caller can report how much was copied.
 func extractContainerTar(rc io.Reader, dest string) (int, error) {
+	n, _, err := extractContainerTarLimited(rc, dest, -1)
+	return n, err
+}
+
+func extractContainerTarLimited(rc io.Reader, dest string, maxBytes int64) (int, int64, error) {
 	tr := tar.NewReader(rc)
 	written := 0
+	var totalBytes int64
 	cleanDest, err := filepath.Abs(filepath.Clean(dest))
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	resolvedDest, err := resolveExistingPath(cleanDest)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	for {
 		hdr, err := tr.Next()
@@ -369,7 +398,7 @@ func extractContainerTar(rc io.Reader, dest string) (int, error) {
 			if err == io.EOF {
 				break
 			}
-			return written, err
+			return written, totalBytes, err
 		}
 		if hdr.Typeflag == tar.TypeSymlink || hdr.Typeflag == tar.TypeLink {
 			continue
@@ -383,7 +412,7 @@ func extractContainerTar(rc io.Reader, dest string) (int, error) {
 		target := filepath.Join(cleanDest, filepath.FromSlash(name))
 		targetAbs, err := filepath.Abs(filepath.Clean(target))
 		if err != nil {
-			return written, err
+			return written, totalBytes, err
 		}
 		// Path-traversal guard: the resolved target must stay under dest.
 		if targetAbs != cleanDest && !strings.HasPrefix(targetAbs, cleanDest+string(filepath.Separator)) {
@@ -397,31 +426,35 @@ func extractContainerTar(rc io.Reader, dest string) (int, error) {
 		}
 		fi := hdr.FileInfo()
 		if fi.IsDir() {
-			if err := os.MkdirAll(targetAbs, fi.Mode().Perm()); err != nil {
-				return written, err
+			if err := os.MkdirAll(targetAbs, 0750); err != nil {
+				return written, totalBytes, err
 			}
 			continue
-		}
-		if err := os.MkdirAll(filepath.Dir(targetAbs), 0750); err != nil {
-			return written, err
-		}
-		f, err := os.OpenFile(targetAbs, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, fi.Mode().Perm())
-		if err != nil {
-			return written, err
 		}
 		// Cap extraction at hdr.Size (authoritative for tar.TypeReg) to
 		// defend against decompression bombs written to the netdisk (CWE-409).
 		// hdr.Size < 0 only happens with a malformed archive; skip such entries.
 		if hdr.Size < 0 {
-			f.Close()
 			continue
 		}
-		if _, err := io.Copy(f, io.LimitReader(tr, hdr.Size)); err != nil {
-			f.Close()
-			return written, err
+		if maxBytes >= 0 && totalBytes+hdr.Size > maxBytes {
+			return written, totalBytes, fmt.Errorf("copy would exceed netdisk quota")
 		}
+		if err := os.MkdirAll(filepath.Dir(targetAbs), 0750); err != nil {
+			return written, totalBytes, err
+		}
+		f, err := os.OpenFile(targetAbs, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0640)
+		if err != nil {
+			return written, totalBytes, err
+		}
+		n, err := io.Copy(f, io.LimitReader(tr, hdr.Size))
 		f.Close()
+		if err != nil {
+			_ = os.Remove(targetAbs)
+			return written, totalBytes, err
+		}
+		totalBytes += n
 		written++
 	}
-	return written, nil
+	return written, totalBytes, nil
 }

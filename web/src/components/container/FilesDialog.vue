@@ -219,7 +219,7 @@ export default {
 .pane-head h3 { margin: 0; font-size: 13.5px; }
 .pane-path { font-size: 12px; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .file-name { padding: 0; max-width: 100%; }
-.file-name >>> span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 900px) {
   .files-panes { grid-template-columns: minmax(0, 1fr); }
 }

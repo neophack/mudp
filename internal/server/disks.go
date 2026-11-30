@@ -187,7 +187,7 @@ func (a *App) diskMount(w http.ResponseWriter, r *http.Request) {
 	}
 	var cmd *exec.Cmd
 	if runtime.GOOS == "windows" {
-		cmd = powershellCommand("New-Item -ItemType Directory -Force -Path "+escapePathForPowerShell(req.Target)+" | Out-Null") // #nosec G204 -- req.Target is single-quote-escaped by escapePathForPowerShell (no PS interpolation); admin-only endpoint
+		cmd = powershellCommand("New-Item -ItemType Directory -Force -Path " + escapePathForPowerShell(req.Target) + " | Out-Null") // #nosec G204 -- req.Target is single-quote-escaped by escapePathForPowerShell (no PS interpolation); admin-only endpoint
 	} else {
 		args := []string{req.Source, req.Target}
 		if req.FSType != "" {
@@ -220,7 +220,7 @@ func (a *App) diskUnmount(w http.ResponseWriter, r *http.Request) {
 		// which still interpolates $(...) and backticks, so a target like
 		// "$(calc)" would execute. escapePathForPowerShell emits a single-quoted
 		// literal instead, where no interpolation happens.
-		cmd = powershellCommand("Remove-Item -Force "+escapePathForPowerShell(req.Target)) // #nosec G204 -- single-quote-escaped target; admin-only endpoint
+		cmd = powershellCommand("Remove-Item -Force " + escapePathForPowerShell(req.Target)) // #nosec G204 -- single-quote-escaped target; admin-only endpoint
 	} else {
 		cmd = exec.Command("umount", req.Target) // #nosec G204 -- separate argv, no shell
 	}
@@ -270,22 +270,38 @@ func (a *App) backupData(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	defer f.Close()
 	zw := zip.NewWriter(f)
-	defer zw.Close()
-	add := func(path, arc string) {
+	add := func(path, arc string) error {
 		in, err := os.Open(path)
 		if err != nil {
-			return
+			return err
 		}
 		defer in.Close()
 		wr, err := zw.Create(arc)
 		if err != nil {
-			return
+			return err
 		}
-		_, _ = io.Copy(wr, in)
+		_, err = io.Copy(wr, in)
+		return err
 	}
-	add(snapshotPath, filepath.Base(a.cfg.DBPath))
+	if err := add(snapshotPath, filepath.Base(a.cfg.DBPath)); err != nil {
+		_ = zw.Close()
+		_ = f.Close()
+		_ = os.Remove(name)
+		writeErr(w, http.StatusInternalServerError, "backup write failed: "+err.Error())
+		return
+	}
+	if err := zw.Close(); err != nil {
+		_ = f.Close()
+		_ = os.Remove(name)
+		writeErr(w, http.StatusInternalServerError, "backup finalize failed: "+err.Error())
+		return
+	}
+	if err := f.Close(); err != nil {
+		_ = os.Remove(name)
+		writeErr(w, http.StatusInternalServerError, "backup close failed: "+err.Error())
+		return
+	}
 	_ = a.db.SaveSetting("disk_backup_target_dir", req.TargetDir)
 	a.record(r, "backup.create", name)
 	writeJSON(w, http.StatusOK, map[string]string{"path": name})

@@ -5,7 +5,7 @@
        via lib/videoplayer.js (controls below the frame), YUV/RAW
        through the server-side raster decode (lib/yuv.js, lib/raw.js). The
        type dispatch lives in lib/preview.js, shared with the share page. -->
-  <el-dialog :model-value="visible" width="860px" top="3vh" append-to-body custom-class="viewer-dialog" @update:model-value="onVisible" @opened="render">
+  <el-dialog :model-value="visible" width="860px" top="3vh" append-to-body class="viewer-dialog" @update:model-value="onVisible" @opened="render">
     <!-- Title on the left, fullscreen + download on the right of the same
          row, matching the share page's viewer head. -->
     <template #header>
@@ -247,7 +247,7 @@ export default {
         } else if (kind === "markdown") {
           this.loading = false;
           await this.$nextTick();
-          if (this.$refs.md) renderMarkdownInto(this.rawUrl, this.$refs.md);
+          if (this.$refs.md) await renderMarkdownInto(this.rawUrl, this.$refs.md);
           return;
         } else if (kind === "docx") {
           this.loading = false;
@@ -369,5 +369,5 @@ export default {
 .viewer-error { color: var(--danger); }
 .viewer-unsupported { text-align: center; padding: 30px 0; }
 .viewer-unsupported-icon { font-size: 40px; }
->>> .viewer-page { margin: 0 auto 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); display: block; }
+:deep(.viewer-page) { margin: 0 auto 10px; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12); display: block; }
 </style>

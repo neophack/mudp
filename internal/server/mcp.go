@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -132,7 +133,7 @@ func (a *App) resolveMcpContainer(w http.ResponseWriter, r *http.Request) (mcpTo
 			writeErr(w, http.StatusForbidden, "external access requires generating an external key for this token")
 			return mcpTokenResolved{}, false
 		}
-		if hdr := bearerTokenFromHeader(r); hdr == "" || sha256Hex(hdr) != tok.externalKeyHash {
+		if hdr := bearerTokenFromHeader(r); hdr == "" || subtle.ConstantTimeCompare([]byte(sha256Hex(hdr)), []byte(tok.externalKeyHash)) != 1 {
 			a.recordMcpAttack(r, "invalid or missing external key")
 			writeErr(w, http.StatusUnauthorized, "invalid or missing external key")
 			return mcpTokenResolved{}, false
@@ -215,8 +216,8 @@ func (a *App) mcpAuditHook(tok mcpTokenResolved) func(toolName string, args json
 	target := tok.ContainerName
 	return func(toolName string, args json.RawMessage) {
 		preview := string(args)
-		if len(preview) > 300 {
-			preview = preview[:300] + "…"
+		if runes := []rune(preview); len(runes) > 300 {
+			preview = string(runes[:300]) + "…"
 		}
 		a.db.Audit(actor, "mcp.tool."+toolName, target+" "+preview)
 		// Structured per-call record for the token's LOG dialog. Best-effort;

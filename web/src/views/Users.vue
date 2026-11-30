@@ -742,7 +742,7 @@ export default {
 .ok-text { color: var(--ok) !important; }
 .sheet-meta { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 12px; }
 .sheet-meta-line { color: var(--muted); font-size: 12px; word-break: break-word; }
->>> .row-muted { opacity: 0.55; }
+:deep(.row-muted) { opacity: 0.55; }
 @media (max-width: 1100px) {
   .users-duo { grid-template-columns: minmax(0, 1fr); }
 }

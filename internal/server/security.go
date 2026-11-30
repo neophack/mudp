@@ -740,7 +740,9 @@ func (a *App) accessTrackHandler(w http.ResponseWriter, r *http.Request) {
 	// Prefer the cookie (set early on the login page, also carried by /api/login);
 	// fall back to the body value when the cookie is absent.
 	if ci.PublicIP == "" {
-		ci.PublicIP = body.PublicIP
+		if ip := strings.TrimSpace(body.PublicIP); ip != "" && net.ParseIP(ip) != nil {
+			ci.PublicIP = ip
+		}
 	}
 	a.recordAccess(ci, store.AccessEventPageView, "", "", false)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})

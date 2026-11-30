@@ -105,7 +105,7 @@ func (a *App) checkForwardAuth(rule portfwd.Rule, client net.Conn) ([]byte, bool
 	// unattributed rules (manual forwards an admin left without an owner)
 	// stay open to every signed-in user, matching their curated nature.
 	if uid, epoch, ok := a.auth.UserID(req); ok && uid != 0 {
-		if u, err := a.db.UserByID(uid); err == nil && !u.Disabled && u.SessionEpoch == epoch {
+		if u, err := a.db.UserByID(uid); err == nil && !u.Disabled && !isPending(u) && u.SessionEpoch == epoch {
 			if u.Role == "admin" || rule.Owner == "" || u.Username == rule.Owner {
 				return headerBlock, true
 			}
@@ -121,7 +121,7 @@ func (a *App) checkForwardAuth(rule portfwd.Rule, client net.Conn) ([]byte, bool
 	body := "<!doctype html><meta http-equiv=\"refresh\" content=\"0;url=" + htmlEscapeAttr(target) + "\">" +
 		"<title>Login required</title><body><a href=\"" + htmlEscapeAttr(target) + "\">" +
 		"Login required</a></body>"
-	writeHTTP(client, http.StatusFound, "text/html; charset=utf-8", body)
+	writeHTTPRedirect(client, target, body)
 	return nil, false
 }
 
@@ -206,6 +206,24 @@ func writeHTTP(w net.Conn, status int, contentType, body string) {
 	}
 	header := fmt.Sprintf("HTTP/1.1 %d %s\r\n", status, reason) +
 		"Content-Type: " + contentType + "\r\n" +
+		"Content-Length: " + fmt.Sprintf("%d", len(body)) + "\r\n" +
+		"Connection: close\r\n" +
+		"Cache-Control: no-store\r\n" +
+		"\r\n" + body
+	_ = w.SetWriteDeadline(time.Now().Add(forwardAuthReadTimeout))
+	_, _ = w.Write([]byte(header))
+}
+
+func writeHTTPRedirect(w net.Conn, location, body string) {
+	safeLoc := strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, location)
+	header := "HTTP/1.1 302 Found\r\n" +
+		"Location: " + safeLoc + "\r\n" +
+		"Content-Type: text/html; charset=utf-8\r\n" +
 		"Content-Length: " + fmt.Sprintf("%d", len(body)) + "\r\n" +
 		"Connection: close\r\n" +
 		"Cache-Control: no-store\r\n" +

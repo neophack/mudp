@@ -2115,6 +2115,11 @@ func (a *App) feishuCallback(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid state: "+err.Error())
 		return
 	}
+	// Clear the one-time OAuth state cookie so it cannot be replayed.
+	http.SetCookie(w, &http.Cookie{
+		Name: feishuStateCookie, Value: "", Path: "/",
+		MaxAge: -1, HttpOnly: true, Secure: httpx.IsSecureRequest(r), SameSite: http.SameSiteLaxMode,
+	})
 	code := r.URL.Query().Get("code")
 	if code == "" {
 		writeErr(w, http.StatusBadRequest, "missing code")

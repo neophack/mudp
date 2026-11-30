@@ -252,8 +252,9 @@ func (a *App) runBackup(ctx context.Context, job *BackupJob, src, dst string) {
 	}
 	job.mu.Lock()
 	job.Progress = 100
+	fileCount := job.FileCount
 	job.mu.Unlock()
-	msg := fmt.Sprintf("Completed: %d file(s) copied", job.FileCount)
+	msg := fmt.Sprintf("Completed: %d file(s) copied", fileCount)
 	if failed > 0 {
 		msg = fmt.Sprintf("Completed with %d failed file(s)", failed)
 	}
@@ -618,6 +619,7 @@ func (a *App) netdiskTransfer(w http.ResponseWriter, r *http.Request) {
 	} else {
 		// Sizing was cut off: count by item rather than report a byte total
 		// the copy loop can never reach.
+		task.setUnit("items")
 		task.setTotal(int64(len(req.Items)))
 	}
 	defer doneTask()
@@ -1088,7 +1090,11 @@ func (a *App) netdiskBackupRestore(w http.ResponseWriter, r *http.Request) {
 	results := make([]map[string]string, 0, len(tasks))
 	count := 0
 	for _, t := range tasks {
-		res := map[string]string{"from": t.path, "to": filepath.ToSlash(t.dst)}
+		relDst, relErr := filepath.Rel(netdiskRoot, t.dst)
+		if relErr != nil {
+			relDst = filepath.Base(t.dst)
+		}
+		res := map[string]string{"from": t.path, "to": filepath.ToSlash(relDst)}
 		activeTask.setMessage(filepath.Base(t.src))
 		if err := copyPathWithPolicy(t.src, t.dst, policy, activeTask.addDone); err != nil {
 			res["status"] = "error"
@@ -1098,6 +1104,9 @@ func (a *App) netdiskBackupRestore(w http.ResponseWriter, r *http.Request) {
 			count++
 		}
 		results = append(results, res)
+	}
+	if count > 0 {
+		a.invalidateDirSize(netdiskRoot)
 	}
 	a.record(r, "netdisk.backup.restore", fmt.Sprintf("%d item(s)", count))
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "count": count, "results": results})

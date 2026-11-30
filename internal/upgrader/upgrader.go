@@ -75,7 +75,26 @@ func ArchiveName(tag, goos, goarch string) string {
 
 // AssetURL returns the download URL of a tag's release archive for the
 // running platform.
+// ValidTag reports whether tag is a safe release tag identifier (letters,
+// digits, dots, hyphens, underscores; no path separators or "..").
+func ValidTag(tag string) bool {
+	if tag == "" || len(tag) > 128 || strings.Contains(tag, "..") {
+		return false
+	}
+	for _, r := range tag {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '.', r == '-', r == '_':
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 func AssetURL(tag, goos, goarch string) (string, error) {
+	if !ValidTag(tag) {
+		return "", fmt.Errorf("invalid release tag %q", tag)
+	}
 	name := ArchiveName(tag, goos, goarch)
 	if AssetName(goos, goarch) == "" {
 		return "", fmt.Errorf("no release asset for %s/%s", goos, goarch)
@@ -289,10 +308,16 @@ func extractTo(open func() (io.ReadCloser, error), dest string) error {
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, src); err != nil {
+	n, err := io.Copy(out, io.LimitReader(src, maxAssetBytes+1))
+	if err != nil {
 		out.Close()
 		os.Remove(dest)
 		return fmt.Errorf("extract: %w", err)
+	}
+	if n > maxAssetBytes {
+		out.Close()
+		os.Remove(dest)
+		return fmt.Errorf("extracted binary exceeds %d bytes", maxAssetBytes)
 	}
 	return out.Close()
 }
