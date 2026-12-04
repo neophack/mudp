@@ -24,7 +24,7 @@
             </el-table-column>
             <el-table-column :label="tt('disks.colUsed')" min-width="160">
               <template #default="{ row }">
-                <el-progress :percentage="Math.max(0, Math.min(100, row.usedPct || 0))" :stroke-width="7" />
+                <el-progress :percentage="diskUsedPct(row.usedPct)" :stroke-width="7" />
               </template>
             </el-table-column>
             <el-table-column :label="tt('common.actions')" width="110" fixed="right">
@@ -162,6 +162,11 @@ export default {
   },
   methods: {
     tt,
+    diskUsedPct(v) {
+      const n = Number(v);
+      if (!Number.isFinite(n)) return 0;
+      return Math.round(Math.max(0, Math.min(100, n)) * 10) / 10;
+    },
     fmtBytes(n) {
       if (!n) return "-";
       if (n < 1024 * 1024 * 1024) return `${(n / 1024 / 1024).toFixed(0)} MB`;

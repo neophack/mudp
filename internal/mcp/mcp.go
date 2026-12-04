@@ -1,11 +1,12 @@
 // Package mcp implements a minimal MCP (Model Context Protocol) server that
-// exposes container operations as tools over the Streamable HTTP transport.
+// exposes container operations as tools and resources over Streamable HTTP and
+// SSE transports.
 //
-// The protocol layer here is intentionally small: it speaks JSON-RPC 2.0 over a
-// single POST endpoint and supports the subset of MCP methods that the major
-// clients (Claude Code, Codex, Cursor, Kimi) use — initialize, tools/list, and
-// tools/call. Tool definitions and their handlers are registered by the caller
-// (see NewContainerServer), keeping the protocol core transport-agnostic.
+// The protocol layer speaks JSON-RPC 2.0 and supports the MCP methods used by
+// major clients (Claude Code, Codex, Cursor, Kimi) — initialize, tools/list,
+// tools/call, and (when configured) resources/list, resources/templates/list,
+// and resources/read. Tool and resource definitions are registered by the
+// caller (see NewContainerServer), keeping the protocol core transport-agnostic.
 package mcp
 
 import (
@@ -24,12 +25,24 @@ const (
 	codeInternalError  = -32603
 )
 
-// Content is a single piece of tool result content. MCP defines several content
-// types (text, image, resource); only "text" is used here because container
-// tool output (stdout, file contents, logs) is textual.
+// ResourceContent is a text or base64-encoded binary resource payload, used
+// both in resources/read results and in embedded "resource" tool content blocks.
+type ResourceContent struct {
+	URI      string `json:"uri"`
+	MimeType string `json:"mimeType,omitempty"`
+	Text     string `json:"text,omitempty"`
+	Blob     string `json:"blob,omitempty"`
+}
+
+// Content is a single piece of tool result content. MCP defines text, image,
+// and embedded resource blocks; supporting all three lets binary downloads
+// return native images to multimodal clients and binary blobs cleanly.
 type Content struct {
-	Type string `json:"type"`
-	Text string `json:"text,omitempty"`
+	Type     string           `json:"type"`
+	Text     string           `json:"text,omitempty"`
+	Data     string           `json:"data,omitempty"`
+	MimeType string           `json:"mimeType,omitempty"`
+	Resource *ResourceContent `json:"resource,omitempty"`
 }
 
 // CallResult is the result payload of a tools/call request.
@@ -38,6 +51,34 @@ type CallResult struct {
 	IsError bool      `json:"isError,omitempty"`
 }
 
+// ToolAnnotations conveys behavioral hints to MCP clients (per MCP 2025-06-18).
+type ToolAnnotations struct {
+	ReadOnlyHint    *bool `json:"readOnlyHint,omitempty"`
+	DestructiveHint *bool `json:"destructiveHint,omitempty"`
+	IdempotentHint  *bool `json:"idempotentHint,omitempty"`
+	OpenWorldHint   *bool `json:"openWorldHint,omitempty"`
+}
+
+// Resource describes a static readable resource advertised by resources/list.
+type Resource struct {
+	URI         string `json:"uri"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
+// ResourceTemplate describes a parameterized URI template advertised by
+// resources/templates/list.
+type ResourceTemplate struct {
+	URITemplate string `json:"uriTemplate"`
+	Name        string `json:"name"`
+	Description string `json:"description,omitempty"`
+	MimeType    string `json:"mimeType,omitempty"`
+}
+
+// ResourceReader resolves a resource URI into one or more ResourceContent blocks.
+type ResourceReader func(ctx context.Context, uri string) ([]ResourceContent, error)
+
 // Tool is a named, callable MCP tool backed by a Go handler.
 type Tool struct {
 	Name        string
@@ -45,18 +86,24 @@ type Tool struct {
 	// InputSchema is the JSON Schema for the tool's arguments, serialized as
 	// RawMessage so it is embedded verbatim in the tools/list response.
 	InputSchema json.RawMessage
+	// Annotations carries optional MCP tool behavioral hints.
+	Annotations *ToolAnnotations
 	// Handler executes the tool. It receives the raw arguments object and must
 	// return a CallResult (never a transport-level error — tool failures are
 	// reported as IsError=true content, per the MCP spec).
 	Handler func(ctx context.Context, args json.RawMessage) (*CallResult, error)
 }
 
-// Server is an MCP server with a fixed set of registered tools.
+// Server is an MCP server with a fixed set of registered tools and optional
+// resources.
 type Server struct {
-	name         string
-	version      string
-	tools        []Tool
-	instructions string
+	name              string
+	version           string
+	tools             []Tool
+	instructions      string
+	resources         []Resource
+	resourceTemplates []ResourceTemplate
+	resourceReader    ResourceReader
 	// onCall, when set, is invoked synchronously before each tools/call
 	// dispatch. Callers use it to write an audit trail (which tool, on whose
 	// behalf) since the transport otherwise has no visibility into individual
@@ -79,6 +126,19 @@ func NewServer(name, version string, tools []Tool) *Server {
 func (s *Server) WithInstructions(instructions string) *Server {
 	s.instructions = instructions
 	return s
+}
+
+// WithResources registers MCP resources and templates and enables the
+// resources/list, resources/templates/list, and resources/read methods.
+func (s *Server) WithResources(resources []Resource, templates []ResourceTemplate, reader ResourceReader) *Server {
+	s.resources = resources
+	s.resourceTemplates = templates
+	s.resourceReader = reader
+	return s
+}
+
+func (s *Server) hasResources() bool {
+	return s.resourceReader != nil || len(s.resources) > 0 || len(s.resourceTemplates) > 0
 }
 
 // rpcRequest is the JSON-RPC 2.0 request envelope.
@@ -140,6 +200,33 @@ func (s *Server) Handle(ctx context.Context, body []byte) ([]byte, int, bool) {
 			return s.errorResponse(req.ID, codeInternalError, err.Error()), http.StatusOK, !isNotification
 		}
 		result = r
+	case "resources/list":
+		if !s.hasResources() {
+			return s.errorResponse(req.ID, codeMethodNotFound, "method not found: "+req.Method), http.StatusOK, !isNotification
+		}
+		res := s.resources
+		if res == nil {
+			res = []Resource{}
+		}
+		result = map[string]any{"resources": res}
+	case "resources/templates/list":
+		if !s.hasResources() {
+			return s.errorResponse(req.ID, codeMethodNotFound, "method not found: "+req.Method), http.StatusOK, !isNotification
+		}
+		tpl := s.resourceTemplates
+		if tpl == nil {
+			tpl = []ResourceTemplate{}
+		}
+		result = map[string]any{"resourceTemplates": tpl}
+	case "resources/read":
+		if !s.hasResources() || s.resourceReader == nil {
+			return s.errorResponse(req.ID, codeMethodNotFound, "method not found: "+req.Method), http.StatusOK, !isNotification
+		}
+		r, code, err := s.handleResourcesRead(ctx, req.Params)
+		if err != nil {
+			return s.errorResponse(req.ID, code, err.Error()), http.StatusOK, !isNotification
+		}
+		result = r
 	case "ping":
 		result = map[string]any{}
 	default:
@@ -166,13 +253,20 @@ func (s *Server) errorResponse(id json.RawMessage, code int, msg string) []byte 
 // handleInitialize returns the server capabilities and protocol version agreed
 // upon during the MCP handshake.
 func (s *Server) handleInitialize(_ json.RawMessage) any {
+	caps := map[string]any{
+		"tools": map[string]any{
+			"listChanged": false,
+		},
+	}
+	if s.hasResources() {
+		caps["resources"] = map[string]any{
+			"subscribe":   false,
+			"listChanged": false,
+		}
+	}
 	out := map[string]any{
 		"protocolVersion": "2025-06-18",
-		"capabilities": map[string]any{
-			"tools": map[string]any{
-				"listChanged": false,
-			},
-		},
+		"capabilities":    caps,
 		"serverInfo": map[string]any{
 			"name":    s.name,
 			"version": s.version,
@@ -186,9 +280,10 @@ func (s *Server) handleInitialize(_ json.RawMessage) any {
 
 // toolListEntry is one element of the tools/list result.
 type toolListEntry struct {
-	Name        string          `json:"name"`
-	Description string          `json:"description,omitempty"`
-	InputSchema json.RawMessage `json:"inputSchema"`
+	Name        string           `json:"name"`
+	Description string           `json:"description,omitempty"`
+	InputSchema json.RawMessage  `json:"inputSchema"`
+	Annotations *ToolAnnotations `json:"annotations,omitempty"`
 }
 
 func (s *Server) handleToolsList() any {
@@ -199,10 +294,32 @@ func (s *Server) handleToolsList() any {
 			schema = json.RawMessage(`{"type":"object","properties":{}}`)
 		}
 		entries = append(entries, toolListEntry{
-			Name: t.Name, Description: t.Description, InputSchema: schema,
+			Name: t.Name, Description: t.Description, InputSchema: schema, Annotations: t.Annotations,
 		})
 	}
 	return map[string]any{"tools": entries}
+}
+
+type resourcesReadParams struct {
+	URI string `json:"uri"`
+}
+
+func (s *Server) handleResourcesRead(ctx context.Context, params json.RawMessage) (any, int, error) {
+	var p resourcesReadParams
+	if err := json.Unmarshal(params, &p); err != nil || p.URI == "" {
+		return nil, codeInvalidParams, fmt.Errorf("uri is required")
+	}
+	if s.onCall != nil {
+		s.onCall("resources/read", params)
+	}
+	contents, err := s.resourceReader(ctx, p.URI)
+	if err != nil {
+		return nil, codeInternalError, err
+	}
+	if contents == nil {
+		contents = []ResourceContent{}
+	}
+	return map[string]any{"contents": contents}, 0, nil
 }
 
 type toolsCallParams struct {

@@ -39,14 +39,12 @@
           <el-input v-model="form.env" type="textarea" :rows="3" class="mono" :placeholder="tt('create.envPlaceholder')" />
         </el-form-item>
 
-        <div class="form-row-2">
-          <el-form-item :label="tt('create.portsPlaceholder')">
-            <el-input v-model="form.ports" type="textarea" :rows="2" class="mono" :placeholder="portPlaceholder" />
-          </el-form-item>
-          <el-form-item :label="tt('create.mountsPlaceholder')">
-            <el-input v-model="form.mounts" type="textarea" :rows="2" class="mono" :placeholder="mountsPlaceholder" />
-          </el-form-item>
-        </div>
+        <el-form-item :label="tt('create.portsPlaceholder')">
+          <el-input v-model="form.ports" type="textarea" :rows="2" class="mono" :placeholder="portPlaceholder" />
+        </el-form-item>
+        <el-form-item :label="tt('create.mountsPlaceholder')">
+          <el-input v-model="form.mounts" type="textarea" :rows="2" class="mono" :placeholder="mountsPlaceholder" />
+        </el-form-item>
 
         <el-form-item v-if="attachableNetworks.length" :label="tt('create.networks')">
           <el-checkbox-group v-model="form.networks" class="check-grid">

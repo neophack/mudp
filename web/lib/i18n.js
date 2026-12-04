@@ -40,7 +40,7 @@ const translations = {
 
     // Shell actions
     "action.searchContainers": "搜索容器",
-    "action.newContainer": "+ 新建容器",
+    "action.newContainer": "新建容器",
     "action.refresh": "刷新",
 
     // Section subtitles
@@ -330,7 +330,7 @@ const translations = {
     "images.importTitle": "加载 tar 包",
     "images.register": "📋 注册",
     "images.registerTitle": "注册已有的本地镜像",
-    "images.pull": "+ 拉取镜像",
+    "images.pull": "拉取镜像",
     "images.colSource": "来源",
     "images.colVisible": "可见范围",
     "images.colDefaults": "默认配置",

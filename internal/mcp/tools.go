@@ -1,18 +1,12 @@
 package mcp
 
 import (
-	"archive/tar"
-	"bytes"
 	"context"
 	"encoding/json"
-	"fmt"
 	"os"
-	"path"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/kballard/go-shellquote"
 	"mudp/internal/dockerx"
 )
 
@@ -41,7 +35,7 @@ var (
 )
 
 // maxReadFileBytes caps how much a single read_file call returns. Larger files
-// should be fetched via the web file manager or split into ranges.
+// should be fetched via download_file (with offset/length) or GET /mcp/{token}/files.
 const maxReadFileBytes = 10 << 20 // 10 MiB
 
 // NewContainerServer builds an MCP server that exposes operations on a single
@@ -52,30 +46,38 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 	if info, err := dc.Inspect(ctx, containerID); err == nil {
 		labelContext = labelPrompt(info)
 	}
+	sess := &containerSession{dc: dc, containerID: containerID, name: containerName}
 	tools := []Tool{
 		{
 			Name:        "exec_command",
-			Description: labelContext + " Run a shell command inside the container and return stdout, stderr, and the exit code. The command runs non-interactively.",
+			Description: labelContext + " Run a shell command inside the container and return stdout, stderr, and the exit code. Supports custom workdir, user, environment variables, and timeout.",
+			Annotations: annotDestructive,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "command": { "type": "string", "description": "The shell command to execute, e.g. \"ls -la /workspace\" or \"python train.py\"." },
     "workdir": { "type": "string", "description": "Optional working directory inside the container (absolute path). Defaults to the container's working dir." },
+    "user": { "type": "string", "description": "Optional user or uid[:gid] to run the command as, e.g. \"root\" or \"1000:1000\"." },
+    "env": { "type": "object", "additionalProperties": { "type": "string" }, "description": "Optional extra environment variables as key-value pairs." },
     "timeout": { "type": "integer", "description": "Timeout in seconds. Default 120, max 600.", "default": 120, "minimum": 1, "maximum": 600 }
   },
   "required": ["command"]
 }`),
 			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
-				return handleExec(ctx, dc, containerID, args)
+				return sess.handleExec(ctx, args)
 			},
 		},
 		{
 			Name:        "read_file",
-			Description: "Read the text contents of a single file inside the container. Returns up to 10 MiB. Use for source code, configs, and logs.",
+			Description: "Read the text contents of a single file inside the container (up to 10 MiB). Supports optional 1-based startLine/endLine slicing and lineNumbers for large files.",
+			Annotations: annotReadOnly,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path": { "type": "string", "description": "Absolute path of the file inside the container, e.g. \"/workspace/main.py\"." }
+    "path": { "type": "string", "description": "Absolute path of the file inside the container, e.g. \"/workspace/main.py\"." },
+    "startLine": { "type": "integer", "description": "Optional 1-based starting line number (inclusive).", "minimum": 1 },
+    "endLine": { "type": "integer", "description": "Optional 1-based ending line number (inclusive).", "minimum": 1 },
+    "lineNumbers": { "type": "boolean", "description": "If true, prefix each returned line with its 1-based line number.", "default": false }
   },
   "required": ["path"]
 }`),
@@ -85,12 +87,15 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 		},
 		{
 			Name:        "write_file",
-			Description: "Create or overwrite a file inside the container. Parent directories are created automatically. Use for writing code, configs, and scripts.",
+			Description: "Create, overwrite, or append to a text file inside the container. Parent directories are created automatically. Supports optional octal file mode (e.g. \"0755\" for executable scripts).",
+			Annotations: annotWrite,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "path": { "type": "string", "description": "Absolute path of the file to write, e.g. \"/workspace/app.py\"." },
-    "content": { "type": "string", "description": "The full text content to write. Overwrites the file if it already exists." }
+    "content": { "type": "string", "description": "The text content to write or append." },
+    "mode": { "type": "string", "description": "Optional octal file permissions, e.g. \"0755\" or \"0644\". Defaults to \"0644\"." },
+    "append": { "type": "boolean", "description": "If true, append content to the existing file instead of overwriting.", "default": false }
   },
   "required": ["path", "content"]
 }`),
@@ -99,79 +104,9 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 			},
 		},
 		{
-			Name:        "list_files",
-			Description: "List the entries (files and directories) in a directory inside the container.",
-			InputSchema: json.RawMessage(`{
-  "type": "object",
-  "properties": {
-    "path": { "type": "string", "description": "Absolute directory path to list, e.g. \"/workspace\". Defaults to \"/\".", "default": "/" }
-  }
-}`),
-			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
-				return handleListFiles(ctx, dc, containerID, args)
-			},
-		},
-		{
-			Name:        "get_logs",
-			Description: "Fetch recent container logs (stdout + stderr). The container does not need to be running.",
-			InputSchema: json.RawMessage(`{
-  "type": "object",
-  "properties": {
-    "tail": { "type": "integer", "description": "Number of recent lines to return. Default 200.", "default": 200, "minimum": 1, "maximum": 5000 }
-  }
-}`),
-			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
-				return handleGetLogs(ctx, dc, containerID, args)
-			},
-		},
-		{
-			Name:        "get_info",
-			Description: labelContext + " Return the container's inspect details: state, image, IP, ports, environment, labels, GPU settings, mounts, and networks. Read-only. Use labels for runtime/capability metadata.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
-			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
-				info, err := dc.Inspect(ctx, containerID)
-				if err != nil {
-					return nil, err
-				}
-				return jsonTextResult(info)
-			},
-		},
-		{
-			Name:        "start",
-			Description: "Start the container if it is stopped.",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
-			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
-				if err := dc.Action(ctx, containerID, "start"); err != nil {
-					return nil, err
-				}
-				return textResult("container started"), nil
-			},
-		},
-		{
-			Name:        "stop",
-			Description: "Stop the container gracefully (SIGTERM, then SIGKILL after grace period).",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
-			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
-				if err := dc.Action(ctx, containerID, "stop"); err != nil {
-					return nil, err
-				}
-				return textResult("container stopped"), nil
-			},
-		},
-		{
-			Name:        "restart",
-			Description: "Restart the container (stop then start).",
-			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
-			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
-				if err := dc.Action(ctx, containerID, "restart"); err != nil {
-					return nil, err
-				}
-				return textResult("container restarted"), nil
-			},
-		},
-		{
 			Name:        "edit_file",
-			Description: "Make precise text edits to an existing file. Each edit's oldText must match exactly once in the file (unless replaceAll is set). Prefer this over write_file when changing a few lines in a large file, because it avoids rewriting the whole file and makes changes verifiable.",
+			Description: "Make precise text edits to an existing file. Each edit's oldText must match exactly once in the file (unless replaceAll is set). Prefer this over write_file when changing a few lines in a large file.",
+			Annotations: annotMutate,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -197,8 +132,108 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 			},
 		},
 		{
+			Name:        "upload_file",
+			Description: "Create, overwrite, or append to a binary file from base64-encoded content (images, archives, ELF/compiled binaries). Parent directories are created automatically. Supports octal file mode (e.g. \"0755\"), chunked append (up to 64 MiB total), and optional SHA-256 verification. For files > 64 MiB, use HTTP PUT /mcp/{token}/files?path=....",
+			Annotations: annotWrite,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute path of the file to write, e.g. \"/workspace/logo.png\"." },
+    "content_base64": { "type": "string", "description": "The file or chunk contents as standard base64 (no data: prefix). Up to 16 MiB decoded per call." },
+    "mode": { "type": "string", "description": "Optional octal file permissions, e.g. \"0755\" for executables. Defaults to \"0644\"." },
+    "append": { "type": "boolean", "description": "If true, append decoded bytes to the existing file for multi-chunk binary uploads (up to 64 MiB total).", "default": false },
+    "sha256": { "type": "string", "description": "Optional expected SHA-256 hex digest (of the chunk or assembled file) for integrity verification." }
+  },
+  "required": ["path", "content_base64"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleUploadFile(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "download_file",
+			Description: "Read a binary or text file as base64-encoded content with MIME type and SHA-256 checksum. Supports offset/length byte-range chunking for arbitrarily large files, and returns a native MCP image content block for PNG/JPEG/GIF/WebP images (<= 4 MiB). For streaming raw binary downloads, use HTTP GET /mcp/{token}/files?path=....",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute path of the file inside the container." },
+    "offset": { "type": "integer", "description": "Optional byte offset to start reading from (for chunked downloads). Default 0.", "default": 0, "minimum": 0 },
+    "length": { "type": "integer", "description": "Optional maximum bytes to read in this chunk (up to 16 MiB). Defaults to 16 MiB.", "minimum": 1, "maximum": 16777216 },
+    "asImage": { "type": "boolean", "description": "If true (default) and the file is a full PNG/JPEG/GIF/WebP image <= 4 MiB, also return a native MCP image content block.", "default": true }
+  },
+  "required": ["path"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleDownloadFile(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "stat_file",
+			Description: "Inspect metadata for a file or directory (exists, isDir, size, mode, modTime, linkTarget) without downloading its contents. Works on stopped containers too.",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute path inside the container." }
+  },
+  "required": ["path"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleStatFile(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "list_files",
+			Description: "List the entries (files and directories) in a directory inside the container.",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute directory path to list, e.g. \"/workspace\". Defaults to \"/\".", "default": "/" }
+  }
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleListFiles(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "directory_tree",
+			Description: "Return a recursive directory tree up to maxDepth (default 3) and maxEntries (default 300), skipping noisy directories like .git and node_modules by default. Works on stopped containers too.",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute root directory path. Defaults to \"/\".", "default": "/" },
+    "maxDepth": { "type": "integer", "description": "Maximum directory depth to traverse. Default 3, max 10.", "default": 3, "minimum": 1, "maximum": 10 },
+    "maxEntries": { "type": "integer", "description": "Maximum number of entries to return. Default 300, max 1000.", "default": 300, "minimum": 1, "maximum": 1000 },
+    "exclude": { "type": "array", "items": { "type": "string" }, "description": "Optional directory/file names to skip. Defaults to [\".git\", \"node_modules\", \"__pycache__\"]." }
+  }
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleDirectoryTree(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "mkdir",
+			Description: "Create a directory (and any missing parent directories) inside the container via the Docker archive API. Works on stopped containers too.",
+			Annotations: annotWrite,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute directory path to create, e.g. \"/workspace/data/raw\"." },
+    "mode": { "type": "string", "description": "Optional octal permissions, e.g. \"0755\". Defaults to \"0755\"." }
+  },
+  "required": ["path"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleMkdir(ctx, dc, containerID, args)
+			},
+		},
+		{
 			Name:        "copy_file",
-			Description: "Copy a file or directory tree to another location inside the container. Works via the Docker archive API, so it needs no shell or coreutils inside the container. If the destination is an existing directory, the source is copied into it.",
+			Description: "Copy a file or directory tree to another location inside the container. Works via the Docker archive API, so it needs no shell or coreutils inside the container.",
+			Annotations: annotWrite,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -212,13 +247,47 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 			},
 		},
 		{
+			Name:        "move_file",
+			Description: "Move or rename a file or directory inside the container. Automatically creates the destination parent directory if needed. Requires the container to be running.",
+			Annotations: annotMutate,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "source": { "type": "string", "description": "Absolute path of the source file or directory." },
+    "destination": { "type": "string", "description": "Absolute destination path." }
+  },
+  "required": ["source", "destination"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleMoveFile(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "delete_file",
+			Description: "Delete a file or directory inside the container. Set recursive=true to remove non-empty directories. Refuses protected system root paths. Requires the container to be running.",
+			Annotations: annotDestructive,
+			InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "path": { "type": "string", "description": "Absolute path of the file or directory to delete." },
+    "recursive": { "type": "boolean", "description": "If true, recursively delete a directory and its contents (rm -rf).", "default": false }
+  },
+  "required": ["path"]
+}`),
+			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
+				return handleDeleteFile(ctx, dc, containerID, args)
+			},
+		},
+		{
 			Name:        "glob",
-			Description: "Find files and directories by name pattern, starting from a directory. Returns a JSON array of matching container paths. Implemented by walking the Docker archive, so it works on containers without find or a shell (including stopped containers).",
+			Description: "Find files and directories by name or path pattern (supports * and **), starting from a directory. Works on stopped containers without find or a shell.",
+			Annotations: annotReadOnly,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "path": { "type": "string", "description": "Absolute directory to search from. Defaults to /.", "default": "/" },
-    "pattern": { "type": "string", "description": "Glob pattern, e.g. \"*.go\" or \"test_*\". Defaults to *.", "default": "*" }
+    "pattern": { "type": "string", "description": "Glob pattern, e.g. \"*.go\", \"test_*\", or \"src/**/*.ts\". Defaults to *.", "default": "*" },
+    "maxResults": { "type": "integer", "description": "Maximum number of matches to return. Default 500, max 2000.", "default": 500, "minimum": 1, "maximum": 2000 }
   }
 }`),
 			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
@@ -227,14 +296,18 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 		},
 		{
 			Name:        "search_files",
-			Description: "Search for a text pattern across files under a directory. Returns matching lines with their file and line number. Implemented by reading file contents from the Docker archive, so it works on containers without grep or a shell (including stopped containers).",
+			Description: "Search for a literal text or regular expression pattern across files under a directory. Skips binary files automatically and supports context lines. Works on stopped containers without grep or a shell.",
+			Annotations: annotReadOnly,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
     "path": { "type": "string", "description": "Absolute directory to search in. Defaults to /.", "default": "/" },
-    "pattern": { "type": "string", "description": "The text or regex pattern to search for." },
+    "pattern": { "type": "string", "description": "The literal text or regex pattern to search for." },
     "include": { "type": "string", "description": "Optional filename glob to restrict the search to, e.g. \"*.py\"." },
-    "caseInsensitive": { "type": "boolean", "description": "Match regardless of case.", "default": false }
+    "caseInsensitive": { "type": "boolean", "description": "Match regardless of case.", "default": false },
+    "regex": { "type": "boolean", "description": "Interpret pattern as a regular expression.", "default": false },
+    "contextLines": { "type": "integer", "description": "Number of surrounding context lines (before/after) to include. Default 0, max 5.", "default": 0, "minimum": 0, "maximum": 5 },
+    "maxResults": { "type": "integer", "description": "Maximum number of matching lines to return. Default 200, max 1000.", "default": 200, "minimum": 1, "maximum": 1000 }
   },
   "required": ["pattern"]
 }`),
@@ -243,32 +316,125 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 			},
 		},
 		{
-			Name:        "upload_file",
-			Description: "Create or overwrite a file from base64-encoded content. Supports binary files (images, archives, compiled assets) that write_file cannot handle. Parent directories are created automatically. Prefer write_file for plain text.",
+			Name:        "get_logs",
+			Description: "Fetch recent container logs (stdout + stderr). Supports tail limit, since timestamp/duration, optional timestamps, and case-insensitive line filtering.",
+			Annotations: annotReadOnly,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path": { "type": "string", "description": "Absolute path of the file to write, e.g. \"/workspace/logo.png\"." },
-    "content_base64": { "type": "string", "description": "The file contents as standard base64 (no data: prefix). Decoded size must be at most 16 MiB." }
-  },
-  "required": ["path", "content_base64"]
+    "tail": { "type": "integer", "description": "Number of recent lines to return. Default 200, max 5000.", "default": 200, "minimum": 1, "maximum": 5000 },
+    "since": { "type": "string", "description": "Optional start time (RFC3339 or relative duration like \"10m\", \"1h\")." },
+    "timestamps": { "type": "boolean", "description": "Include timestamps on each log line. Default true.", "default": true },
+    "filter": { "type": "string", "description": "Optional case-insensitive substring filter applied to returned lines." }
+  }
 }`),
 			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
-				return handleUploadFile(ctx, dc, containerID, args)
+				return handleGetLogs(ctx, dc, containerID, args)
 			},
 		},
 		{
-			Name:        "download_file",
-			Description: "Read a single file as base64-encoded content, including binary files (images, archives). Returns an object with path, size, and base64. Prefer read_file for plain text.",
+			Name:        "get_info",
+			Description: labelContext + " Return the container's inspect details: state, image, IP, ports, environment, labels, GPU settings, mounts, and networks. Read-only.",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				info, err := dc.Inspect(ctx, containerID)
+				if err != nil {
+					return nil, err
+				}
+				return jsonTextResult(info)
+			},
+		},
+		{
+			Name:        "get_stats",
+			Description: "Return a live resource usage snapshot for the container: CPU%, memory MB/limit/%, network RX/TX KB, block read/write KB, PIDs, and GPU utilization/VRAM (when GPU is attached).",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				return handleGetStats(ctx, dc, containerID)
+			},
+		},
+		{
+			Name:        "list_processes",
+			Description: "List processes currently running inside the container (PID, CPU%, memory MB/%, command). Requires the container to be running.",
+			Annotations: annotReadOnly,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				return handleListProcesses(ctx, dc, containerID, containerName)
+			},
+		},
+		{
+			Name:        "container_diff",
+			Description: "Inspect filesystem changes (added, modified, deleted paths) inside the container relative to its base image. Works on stopped containers too.",
+			Annotations: annotReadOnly,
 			InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
-    "path": { "type": "string", "description": "Absolute path of the file inside the container." }
-  },
-  "required": ["path"]
+    "maxEntries": { "type": "integer", "description": "Maximum number of changed paths to return. Default 500, max 5000.", "default": 500, "minimum": 1, "maximum": 5000 }
+  }
 }`),
 			Handler: func(ctx context.Context, args json.RawMessage) (*CallResult, error) {
-				return handleDownloadFile(ctx, dc, containerID, args)
+				return handleContainerDiff(ctx, dc, containerID, args)
+			},
+		},
+		{
+			Name:        "start",
+			Description: "Start the container if it is stopped.",
+			Annotations: annotMutate,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				if err := dc.Action(ctx, containerID, "start"); err != nil {
+					return nil, err
+				}
+				return textResult("container started"), nil
+			},
+		},
+		{
+			Name:        "stop",
+			Description: "Stop the container gracefully (SIGTERM, then SIGKILL after grace period).",
+			Annotations: annotDestructive,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				if err := dc.Action(ctx, containerID, "stop"); err != nil {
+					return nil, err
+				}
+				return textResult("container stopped"), nil
+			},
+		},
+		{
+			Name:        "restart",
+			Description: "Restart the container (stop then start).",
+			Annotations: annotDestructive,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				if err := dc.Action(ctx, containerID, "restart"); err != nil {
+					return nil, err
+				}
+				return textResult("container restarted"), nil
+			},
+		},
+		{
+			Name:        "pause",
+			Description: "Pause all processes inside the running container.",
+			Annotations: annotMutate,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				if err := dc.Action(ctx, containerID, "pause"); err != nil {
+					return nil, err
+				}
+				return textResult("container paused"), nil
+			},
+		},
+		{
+			Name:        "unpause",
+			Description: "Resume all processes inside a paused container.",
+			Annotations: annotMutate,
+			InputSchema: json.RawMessage(`{"type":"object","properties":{}}`),
+			Handler: func(ctx context.Context, _ json.RawMessage) (*CallResult, error) {
+				if err := dc.Action(ctx, containerID, "unpause"); err != nil {
+					return nil, err
+				}
+				return textResult("container unpaused"), nil
 			},
 		},
 	}
@@ -276,167 +442,10 @@ func NewContainerServer(ctx context.Context, dc *dockerx.Client, containerID, co
 	if containerName != "" {
 		name = "mudp-" + containerName
 	}
-	return NewServer(name, "1.0.0", tools).WithInstructions(labelContext + " This MCP server is scoped to exactly one container. File tools (read_file, write_file, edit_file, list_files, copy_file, glob, search_files, upload_file, download_file) work through the Docker archive API and need no shell or coreutils inside the container — they run on stopped containers too. exec_command requires the container to be running and to have a shell. Use get_info for the full label set before making runtime-specific changes.")
-}
-
-// --- tool handlers ---
-
-type execArgs struct {
-	Command string `json:"command"`
-	Workdir string `json:"workdir"`
-	Timeout int    `json:"timeout"`
-}
-
-func handleExec(ctx context.Context, dc *dockerx.Client, id string, raw json.RawMessage) (*CallResult, error) {
-	var p execArgs
-	if err := parseArgs(raw, &p); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
-	if strings.TrimSpace(p.Command) == "" {
-		return errorResult("command is required"), nil
-	}
-	timeout := p.Timeout
-	if timeout <= 0 {
-		timeout = 120
-	}
-	if timeout > 600 {
-		timeout = 600
-	}
-	ctx, cancel := context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-	defer cancel()
-
-	// Run via /bin/sh -c so pipes, redirects, && chains, and env vars work as
-	// the agent expects. If a workdir was supplied, cd into it first.
-	cmd := p.Command
-	shell := "/bin/sh"
-	// Prefer bash when available for history/autocomplete niceties, but sh is a
-	// safe universal default present even on distroless-ish images.
-	if _, err := dc.Exec(ctx, id, []string{"test", "-x", "/bin/bash"}, "", nil); err == nil {
-		shell = "/bin/bash"
-	}
-	if strings.TrimSpace(p.Workdir) != "" {
-		cmd = fmt.Sprintf("cd %s && %s", shellquote.Join(p.Workdir), p.Command)
-	}
-	result, err := dc.Exec(ctx, id, []string{shell, "-c", cmd}, "", nil)
-	if err != nil {
-		// The exec ran but the command exited non-zero: return what we have so
-		// the agent can see the error message. A transport error (container
-		// stopped, timeout) is surfaced separately.
-		if result.ExitCode != 0 || result.Stdout != "" || result.Stderr != "" {
-			return execResultText(result), nil
-		}
-		return nil, err
-	}
-	return execResultText(result), nil
-}
-
-func execResultText(r dockerx.ExecResult) *CallResult {
-	var b strings.Builder
-	if r.Stdout != "" {
-		b.WriteString(r.Stdout)
-	}
-	if r.Stderr != "" {
-		if b.Len() > 0 {
-			b.WriteString("\n")
-		}
-		b.WriteString("[stderr]\n")
-		b.WriteString(r.Stderr)
-	}
-	fmt.Fprintf(&b, "\n[exit code] %d", r.ExitCode)
-	return textResult(strings.TrimSpace(b.String()))
-}
-
-type readArgs struct {
-	Path string `json:"path"`
-}
-
-func handleReadFile(ctx context.Context, dc *dockerx.Client, id string, raw json.RawMessage) (*CallResult, error) {
-	var p readArgs
-	if err := parseArgs(raw, &p); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
-	if strings.TrimSpace(p.Path) == "" {
-		return errorResult("path is required"), nil
-	}
-	rc, stat, err := dc.ContainerFileDownload(ctx, id, p.Path)
-	if err != nil {
-		return nil, err
-	}
-	defer rc.Close()
-	if stat.Mode.IsDir() {
-		return errorResult("path is a directory; use list_files instead"), nil
-	}
-	data, err := readArchiveFile(rc, stat.Name, maxReadFileBytes)
-	if err != nil {
-		return nil, err
-	}
-	return textResult(string(data)), nil
-}
-
-type writeArgs struct {
-	Path    string `json:"path"`
-	Content string `json:"content"`
-}
-
-func handleWriteFile(ctx context.Context, dc *dockerx.Client, id string, raw json.RawMessage) (*CallResult, error) {
-	var p writeArgs
-	if err := parseArgs(raw, &p); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
-	if strings.TrimSpace(p.Path) == "" {
-		return errorResult("path is required"), nil
-	}
-	p.Path = path.Clean(p.Path)
-
-	// buildPathTar emits directory entries for every parent segment followed by
-	// the file entry, so CopyToContainer creates the full path on its own — no
-	// mkdir/shell needed. This works on distroless and scratch images.
-	tarBytes := buildPathTar(p.Path, []byte(p.Content))
-	if err := dc.ContainerFileUpload(ctx, id, "/", bytes.NewReader(tarBytes)); err != nil {
-		return nil, err
-	}
-	return textResult(fmt.Sprintf("wrote %d bytes to %s", len(p.Content), p.Path)), nil
-}
-
-type listArgs struct {
-	Path string `json:"path"`
-}
-
-func handleListFiles(ctx context.Context, dc *dockerx.Client, id string, raw json.RawMessage) (*CallResult, error) {
-	var p listArgs
-	if err := parseArgs(raw, &p); err != nil {
-		return nil, fmt.Errorf("invalid arguments: %w", err)
-	}
-	target := strings.TrimSpace(p.Path)
-	if target == "" {
-		target = "/"
-	}
-	entries, err := dc.ContainerFileList(ctx, id, target)
-	if err != nil {
-		return nil, err
-	}
-	return jsonTextResult(entries)
-}
-
-type logsArgs struct {
-	Tail int `json:"tail"`
-}
-
-func handleGetLogs(ctx context.Context, dc *dockerx.Client, id string, raw json.RawMessage) (*CallResult, error) {
-	var p logsArgs
-	_ = parseArgs(raw, &p)
-	tail := p.Tail
-	if tail <= 0 {
-		tail = 200
-	}
-	if tail > 5000 {
-		tail = 5000
-	}
-	logs, err := dc.Logs(ctx, id, tail)
-	if err != nil {
-		return nil, err
-	}
-	return textResult(logs), nil
+	res, tpl := containerResources()
+	return NewServer(name, "1.1.0", tools).
+		WithResources(res, tpl, containerResourceReader(dc, containerID)).
+		WithInstructions(labelContext + " This MCP server is scoped to exactly one container. Archive-backed tools (read_file, write_file, edit_file, upload_file, download_file, stat_file, list_files, directory_tree, mkdir, copy_file, glob, search_files, container_diff) work even on stopped containers without a shell. exec_command, move_file, delete_file, get_stats, and list_processes require the container to be running. For large binary transfers (> 16 MiB), use chunked upload_file/download_file or the direct HTTP binary endpoint /mcp/{token}/files?path=....")
 }
 
 func labelPrompt(info dockerx.InspectInfo) string {
@@ -490,33 +499,6 @@ func isInternalLabel(key string) bool {
 		strings.HasPrefix(key, "com.docker.") ||
 		strings.HasPrefix(key, "desktop.docker.io/") ||
 		strings.HasPrefix(key, "org.opencontainers.image.")
-}
-
-// buildPathTar constructs an in-memory tar that, when uploaded via
-// CopyToContainer to "/", reproduces the directory tree leading to fullPath and
-// writes content at that path. Every ancestor directory becomes a TypeDir entry
-// so the full path is created without relying on a shell or mkdir inside the
-// container. The path is normalized and a leading slash is stripped so entries
-// are relative to the upload root.
-func buildPathTar(fullPath string, content []byte) []byte {
-	cleaned := path.Clean(fullPath)
-	cleaned = strings.TrimPrefix(cleaned, "/")
-	var buf bytes.Buffer
-	tw := tar.NewWriter(&buf)
-	segments := strings.Split(cleaned, "/")
-	// Emit each ancestor directory so intermediate folders exist at the dest.
-	// Headers carry the service uid/gid so files created under the bind-mounted
-	// /workspace land owned by the mudp user on the host, not root.
-	for i := 1; i < len(segments); i++ {
-		dirName := strings.Join(segments[:i], "/") + "/"
-		_ = tw.WriteHeader(&tar.Header{Name: dirName, Mode: 0755, Typeflag: tar.TypeDir, Uid: serviceUid, Gid: serviceGid})
-	}
-	// The file entry's Name is its full path relative to the upload root; using
-	// just the basename would drop every parent segment and land the file at "/".
-	_ = tw.WriteHeader(&tar.Header{Name: cleaned, Mode: 0644, Size: int64(len(content)), Uid: serviceUid, Gid: serviceGid})
-	_, _ = tw.Write(content)
-	_ = tw.Close()
-	return buf.Bytes()
 }
 
 // shellQuote wraps a path in single quotes for safe inclusion in a sh -c

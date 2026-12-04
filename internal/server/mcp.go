@@ -215,10 +215,7 @@ func (a *App) mcpAuditHook(tok mcpTokenResolved) func(toolName string, args json
 	}
 	target := tok.ContainerName
 	return func(toolName string, args json.RawMessage) {
-		preview := string(args)
-		if runes := []rune(preview); len(runes) > 300 {
-			preview = string(runes[:300]) + "…"
-		}
+		preview := formatMCPAuditPreview(toolName, args)
 		a.db.Audit(actor, "mcp.tool."+toolName, target+" "+preview)
 		// Structured per-call record for the token's LOG dialog. Best-effort;
 		// RecordMCPUsage never returns an error so a logging miss is silent.
@@ -245,6 +242,31 @@ func (a *App) mcpAuditHook(tok mcpTokenResolved) func(toolName string, args json
 			Device:      tok.client.Device,
 		})
 	}
+}
+
+// formatMCPAuditPreview turns a tool's raw JSON arguments into a compact audit
+// summary, replacing bulky base64/text payloads with their length so audit and
+// usage logs stay readable.
+func formatMCPAuditPreview(toolName string, args json.RawMessage) string {
+	if toolName == "upload_file" || toolName == "write_file" {
+		var m map[string]any
+		if json.Unmarshal(args, &m) == nil {
+			if s, ok := m["content_base64"].(string); ok && len(s) > 64 {
+				m["content_base64"] = "<" + strconv.Itoa(len(s)) + " base64 chars>"
+			}
+			if s, ok := m["content"].(string); ok && len(s) > 120 {
+				m["content"] = "<" + strconv.Itoa(len(s)) + " chars>"
+			}
+			if b, err := json.Marshal(m); err == nil {
+				args = b
+			}
+		}
+	}
+	preview := string(args)
+	if runes := []rune(preview); len(runes) > 300 {
+		preview = string(runes[:300]) + "…"
+	}
+	return preview
 }
 
 // bearerTokenFromHeader extracts the token from an Authorization: Bearer <t>

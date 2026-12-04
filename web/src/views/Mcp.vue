@@ -239,61 +239,69 @@ import { formatDate } from "@/lib/common.js";
 
 const TOOL_GROUPS_ZH = [
   {
-    title: "文件与文本",
+    title: "文件与二进制传输",
     tools: [
-      { name: "read_file", desc: "读取文本文件（最大 10 MiB）。" },
-      { name: "write_file", desc: "创建或覆盖文本文件；自动创建父目录。" },
+      { name: "read_file", desc: "读取文本文件（最大 10 MiB），支持行号区间切片与显示行号。" },
+      { name: "write_file", desc: "创建、覆盖或追加文本文件；支持八进制权限 mode 与自动建父目录。" },
       { name: "edit_file", desc: "对已有文件进行精确的定向编辑（无需整体重写）。" },
-      { name: "upload_file", desc: "从 base64 内容写入二进制文件（图片/压缩包）。" },
-      { name: "download_file", desc: "将二进制文件读取为 base64 内容。" },
-      { name: "list_files", desc: "浏览目录条目。" },
-      { name: "copy_file", desc: "将文件或目录树复制到其他路径。" },
+      { name: "upload_file", desc: "写入二进制文件（base64，支持 mode、分片 append 至 64 MiB、SHA-256 校验）。" },
+      { name: "download_file", desc: "读取二进制文件（支持 offset/length 分片、MIME/SHA-256 及原生图片预览）。" },
+      { name: "HTTP /mcp/{token}/files", desc: "GET/PUT/POST 直传大体积二进制文件（最大 512 MiB，免 base64 开销）。" },
+      { name: "stat_file / mkdir", desc: "查看文件/目录元数据，或在无需 shell 情况下递归创建目录。" },
+      { name: "list_files / directory_tree", desc: "浏览单层目录或获取带深度限制的递归目录树。" },
+      { name: "copy_file / move_file / delete_file", desc: "复制、移动/重命名或删除文件与目录（自动保护系统根目录）。" },
     ],
   },
   {
-    title: "搜索",
+    title: "搜索与资源",
     tools: [
-      { name: "glob", desc: "按名称模式查找文件/目录。无需 find/shell。" },
-      { name: "search_files", desc: "跨文件搜索文本，返回文件+行结果。无需 grep/shell。" },
+      { name: "glob", desc: "按名称或路径模式（支持 **）查找文件/目录。无需 find/shell。" },
+      { name: "search_files", desc: "跨文件搜索文本或正则，自动跳过二进制文件并支持上下文行。" },
+      { name: "MCP Resources", desc: "通过 container://info|stats|logs 与 container://file/{path} 直接读取资源。" },
     ],
   },
   {
-    title: "容器",
+    title: "容器与观测",
     tools: [
-      { name: "exec_command", desc: "运行 shell 命令；返回 stdout、stderr 与退出码。" },
-      { name: "get_logs", desc: "获取最近的 stdout 和 stderr 日志。" },
-      { name: "get_info", desc: "查看状态、镜像、IP、端口、环境变量、标签、挂载、GPU。" },
-      { name: "start / stop / restart", desc: "控制容器生命周期。" },
+      { name: "exec_command", desc: "运行 shell 命令（支持 workdir、user、env、timeout）；返回输出与退出码。" },
+      { name: "get_logs", desc: "获取容器日志，支持 tail、since、时间戳开关与关键词过滤。" },
+      { name: "get_info / get_stats", desc: "查看容器详情与实时 CPU/内存/网络/磁盘/GPU 资源占用。" },
+      { name: "list_processes / container_diff", desc: "查看运行中进程列表，或审计相对基础镜像的文件系统变更。" },
+      { name: "start / stop / restart / pause / unpause", desc: "完整控制容器运行与暂停生命周期。" },
     ],
   },
 ];
 const TOOL_GROUPS_EN = [
   {
-    title: "Files & text",
+    title: "Files & binary transfer",
     tools: [
-      { name: "read_file", desc: "Read a text file (up to 10 MiB)." },
-      { name: "write_file", desc: "Create or overwrite a text file; parent dirs auto-created." },
+      { name: "read_file", desc: "Read a text file (up to 10 MiB) with optional line range & line numbers." },
+      { name: "write_file", desc: "Create, overwrite, or append a text file with optional octal mode." },
       { name: "edit_file", desc: "Make precise targeted edits to an existing file (no full rewrite)." },
-      { name: "upload_file", desc: "Write a binary file (image/archive) from base64 content." },
-      { name: "download_file", desc: "Read a binary file as base64 content." },
-      { name: "list_files", desc: "Browse directory entries." },
-      { name: "copy_file", desc: "Copy a file or directory tree to another path." },
+      { name: "upload_file", desc: "Write binary files from base64 (mode, chunked append up to 64 MiB, SHA-256)." },
+      { name: "download_file", desc: "Read binary files with offset/length chunking, MIME/SHA-256 & native image preview." },
+      { name: "HTTP /mcp/{token}/files", desc: "Direct GET/PUT/POST binary streaming (up to 512 MiB, zero base64 overhead)." },
+      { name: "stat_file / mkdir", desc: "Inspect file/dir metadata or create nested directories without a shell." },
+      { name: "list_files / directory_tree", desc: "Browse a directory or retrieve a bounded recursive directory tree." },
+      { name: "copy_file / move_file / delete_file", desc: "Copy, move/rename, or delete files and directories safely." },
     ],
   },
   {
-    title: "Search",
+    title: "Search & resources",
     tools: [
-      { name: "glob", desc: "Find files/dirs by name pattern. Works without find/shell." },
-      { name: "search_files", desc: "Search text across files with file+line results. Works without grep/shell." },
+      { name: "glob", desc: "Find files/dirs by name or ** path pattern. Works without find/shell." },
+      { name: "search_files", desc: "Search literal text or regex across files with context lines (skips binaries)." },
+      { name: "MCP Resources", desc: "Read container://info|stats|logs and container://file/{path} directly." },
     ],
   },
   {
-    title: "Containers",
+    title: "Containers & diagnostics",
     tools: [
-      { name: "exec_command", desc: "Run a shell command; returns stdout, stderr, and exit code." },
-      { name: "get_logs", desc: "Fetch recent stdout and stderr logs." },
-      { name: "get_info", desc: "Inspect state, image, IP, ports, env, labels, mounts, GPU." },
-      { name: "start / stop / restart", desc: "Control the container lifecycle." },
+      { name: "exec_command", desc: "Run shell commands with workdir, user, env & timeout; returns exit code." },
+      { name: "get_logs", desc: "Fetch container logs with tail, since, timestamps toggle & keyword filter." },
+      { name: "get_info / get_stats", desc: "Inspect container config and live CPU/mem/net/disk/GPU usage." },
+      { name: "list_processes / container_diff", desc: "List running processes or inspect filesystem diff vs base image." },
+      { name: "start / stop / restart / pause / unpause", desc: "Full container lifecycle and pause/resume control." },
     ],
   },
 ];
@@ -364,19 +372,26 @@ export default {
       const token = this.config.token;
       const auth = this.config.scope === "remote" && this.config.externalKey
         ? `  -H "Authorization: Bearer ${this.config.externalKey}" \\\n` : "";
+      const authLine = this.config.scope === "remote" && this.config.externalKey
+        ? ` \\\n  -H "Authorization: Bearer ${this.config.externalKey}"` : "";
+      const binarySnip = `\n\n# Binary file upload / download (streaming, up to 512 MiB):\n` +
+        `curl -X PUT "${base}/mcp/${token}/files?path=/workspace/app.bin&mode=0755" \\\n` +
+        auth +
+        `  --data-binary @./app.bin\n` +
+        `curl -o app.bin "${base}/mcp/${token}/files?path=/workspace/app.bin"${authLine}`;
       if (this.config.transport === "http") {
         return `curl -X POST "${base}/mcp/${token}" \\\n` +
           `  -H "Content-Type: application/json" \\\n` +
           auth +
-          `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
+          `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` +
+          binarySnip;
       }
-      const authLine = this.config.scope === "remote" && this.config.externalKey
-        ? ` \\\n  -H "Authorization: Bearer ${this.config.externalKey}"` : "";
       return `# 1. Open SSE stream:\ncurl -N ${base}/mcp/${token}/sse${authLine}\n\n` +
         `# 2. POST JSON-RPC request:\ncurl -X POST "${base}/mcp/${token}/messages?session=SESSION_ID" \\\n` +
         `  -H "Content-Type: application/json" \\\n` +
         auth +
-        `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
+        `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` +
+        binarySnip;
     },
     transportHint() {
       return this.config.transport === "http" ? tt("mcp.transportHintHttp") : tt("mcp.transportHintSse");

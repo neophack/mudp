@@ -107,6 +107,9 @@ func (a *App) remoteMCPRoutes() http.Handler {
 		r.Post("/mcp/{token}", a.mcpStreamableHTTP)
 		r.Get("/mcp/{token}/sse", a.mcpSSE)
 		r.Post("/mcp/{token}/messages", a.mcpMessages)
+		r.Get("/mcp/{token}/files", a.mcpFileDownload)
+		r.Put("/mcp/{token}/files", a.mcpFileUpload)
+		r.Post("/mcp/{token}/files", a.mcpFileUpload)
 	})
 	r.NotFound(func(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")

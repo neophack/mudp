@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"encoding/json"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"os/exec"
@@ -95,11 +96,7 @@ func (a *App) disks(w http.ResponseWriter, r *http.Request) {
 			}
 			var disks []diskInfo
 			for _, d := range raw {
-				used := float64(0)
-				if d.Size > 0 {
-					used = float64(d.Size-d.FreeSpace) / float64(d.Size) * 100
-				}
-				disks = append(disks, diskInfo{Name: d.VolumeName, Path: d.DeviceID + `\`, TotalBytes: d.Size, FreeBytes: d.FreeSpace, UsedPct: used})
+				disks = append(disks, diskInfo{Name: d.VolumeName, Path: d.DeviceID + `\`, TotalBytes: d.Size, FreeBytes: d.FreeSpace, UsedPct: calcUsedPct(d.Size, d.FreeSpace)})
 			}
 			writeJSON(w, http.StatusOK, disks)
 			return
@@ -141,6 +138,13 @@ func hostDisks() []diskInfo {
 	return out
 }
 
+func calcUsedPct(total, free uint64) float64 {
+	if total == 0 || free >= total {
+		return 0
+	}
+	return math.Round(float64(total-free)/float64(total)*1000) / 10
+}
+
 func diskStat(name, path string) (diskInfo, bool) {
 	total, free, err := diskUsage(path)
 	if err != nil || total == 0 {
@@ -151,7 +155,7 @@ func diskStat(name, path string) (diskInfo, bool) {
 		Path:       path,
 		TotalBytes: total,
 		FreeBytes:  free,
-		UsedPct:    float64(total-free) / float64(total) * 100,
+		UsedPct:    calcUsedPct(total, free),
 	}, true
 }
 

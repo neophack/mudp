@@ -21,7 +21,7 @@ BASE="mudp-${GOOS}-${GOARCH}"
 OUTPUT="$OUTDIR/${BASE}${EXT}"
 # The version constant in internal/version/version.go is the single source
 # of truth (openp2p-style: no build-time injection).
-VERSION=$(grep -oP 'var Version = "\K[^"]+' internal/version/version.go)
+VERSION=$(sed -nE 's/.*var Version = "([^"]+)".*/\1/p' internal/version/version.go)
 
 echo "Building mudp for $GOOS/$GOARCH (version $VERSION)..."
 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -ldflags "-s -w" -o "$OUTPUT" ./cmd/mudp

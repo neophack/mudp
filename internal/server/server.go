@@ -309,6 +309,10 @@ func (a *App) Routes() http.Handler {
 	// MCP SSE transport: GET opens the event stream, POST sends JSON-RPC.
 	r.With(apiRateLimiter.Middleware).Get("/mcp/{token}/sse", a.mcpSSE)
 	r.With(apiRateLimiter.Middleware).Post("/mcp/{token}/messages", a.mcpMessages)
+	// MCP direct binary file transfer (streaming, no base64 overhead).
+	r.With(apiRateLimiter.Middleware).Get("/mcp/{token}/files", a.mcpFileDownload)
+	r.With(apiRateLimiter.Middleware).Put("/mcp/{token}/files", a.mcpFileUpload)
+	r.With(apiRateLimiter.Middleware).Post("/mcp/{token}/files", a.mcpFileUpload)
 
 	// Logout stays inside auth+CSRF (docs/SECURITY-AUDIT.md L-1: it is a
 	// state-changing route, and leaving it outside let any cross-site form

@@ -46,6 +46,15 @@ func jsonTextResult(v any) (*CallResult, error) {
 	return textResult(string(out)), nil
 }
 
+func boolPtr(v bool) *bool { return &v }
+
+var (
+	annotReadOnly    = &ToolAnnotations{ReadOnlyHint: boolPtr(true), DestructiveHint: boolPtr(false), IdempotentHint: boolPtr(true)}
+	annotWrite       = &ToolAnnotations{ReadOnlyHint: boolPtr(false), DestructiveHint: boolPtr(false), IdempotentHint: boolPtr(true)}
+	annotMutate      = &ToolAnnotations{ReadOnlyHint: boolPtr(false), DestructiveHint: boolPtr(false), IdempotentHint: boolPtr(false)}
+	annotDestructive = &ToolAnnotations{ReadOnlyHint: boolPtr(false), DestructiveHint: boolPtr(true), IdempotentHint: boolPtr(false)}
+)
+
 // Assert ServeHTTP satisfies http.Handler at compile time.
 var _ http.Handler = (*Server)(nil)
 
