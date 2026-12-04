@@ -66,12 +66,13 @@ test("audit: rows render, filter narrows, CSV export present", async ({ page }) 
 
 test("security: all four tabs switch and paint", async ({ page }) => {
   await openTab(page, "security");
+  // The redesign switched the page's sub-navigation from radio buttons to el-tabs.
   for (const tab of ["概览", "访问记录", "设置", "MCP"]) {
-    await page.locator(".el-radio-button", { hasText: tab }).first().click();
+    await page.locator(".el-tabs__item", { hasText: tab }).first().click();
     await expect(page.locator(".app-main")).not.toBeEmpty();
   }
   // settings tab: toggles + save button exist
-  await page.locator(".el-radio-button", { hasText: "设置" }).first().click();
+  await page.locator(".el-tabs__item", { hasText: "设置" }).first().click();
   await expect(page.locator("button", { hasText: "保存" }).first()).toBeVisible();
 });
 
@@ -97,19 +98,23 @@ test("errors: docker-absent events are listed, resolve clears a row, clear-all c
   await expect(box).toHaveCount(0);
 });
 
-test("disks: backup time pads to two digits, unmount asks first", async ({ page }) => {
+test("disks: unmount asks first, backup schedule holds a valid time", async ({ page }) => {
   await openTab(page, "disks");
-  const hour = page.locator(".bk-sched-time input").nth(0);
-  const minute = page.locator(".bk-sched-time input").nth(1);
-  await expect(hour).toHaveValue(/^\d{2}$/);
-  await expect(minute).toHaveValue(/^\d{2}$/);
 
-  // unmount goes through a confirmation that stays cancellable
+  // unmount goes through a confirmation that stays cancellable (disks tab)
   const unmount = page.locator("button, a", { hasText: "卸载" }).first();
   await unmount.click();
   const box = page.locator(".el-message-box:visible");
   await expect(box).toBeVisible();
   await box.locator("button").first().click();
+
+  // The schedule moved into its own tab; its hour/minute inputs are now
+  // el-input-number controls, so they show plain numbers, not padded text.
+  await page.locator(".el-tabs__item", { hasText: "网盘备份计划" }).click();
+  const hour = page.locator(".bk-sched-time input").nth(0);
+  const minute = page.locator(".bk-sched-time input").nth(1);
+  await expect(hour).toHaveValue(/^\d{1,2}$/);
+  await expect(minute).toHaveValue(/^\d{1,2}$/);
 });
 
 test("database: clean dialog opens with retention options and cancels", async ({ page }) => {
@@ -131,7 +136,8 @@ test("forwards: add dialog validates empty input, forward network saves", async 
   expect(await toastText(page)).toBeTruthy();
   await dlg.locator("button", { hasText: "取消" }).click();
 
-  // network allowlist text saves
+  // network allowlist text saves (lives in the 转发网络 tab since the redesign)
+  await page.locator(".el-tabs__item", { hasText: "转发网络" }).click();
   await page.locator("textarea").first().fill("crud-lan");
   await page.locator("button", { hasText: "保存网络" }).click();
   expect(await toastText(page)).toBeTruthy();

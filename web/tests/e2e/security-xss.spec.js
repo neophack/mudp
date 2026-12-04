@@ -48,10 +48,10 @@ test("a group name containing a <script> payload renders as inert text, never ex
   const payload = `<script>window.__xssMarker=true</script><img src=x onerror="window.__xssMarker=true">`;
   const groupName = `sec-xss-${fixture.runId}-${payload}`;
 
-  // The Users page's groups card has a "New Group" button that opens an
-  // Element Plus prompt dialog; type the payload into it and submit.
-  const groupsCard = page.locator(".card", { has: page.getByRole("heading", { name: "Groups" }) }).first();
-  await groupsCard.getByRole("button", { name: "New Group" }).click();
+  // Groups moved into their own tab on the redesigned Users page; its
+  // "New Group" button opens an Element Plus prompt dialog. Type and submit.
+  await page.locator(".el-tabs__item", { hasText: "Groups" }).first().click();
+  await page.getByRole("button", { name: "New Group" }).click();
   const groupInput = page.locator(".el-message-box input").first();
   await groupInput.fill(groupName);
   await groupInput.press("Enter");

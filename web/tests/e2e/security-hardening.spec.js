@@ -74,11 +74,10 @@ test("share dialog creates a password-protected link; /pan page gates it behind 
   await openTab(page, "netdisk");
   const row = page.locator(".el-table__row", { hasText: shareFileName }).first();
   await expect(row).toBeVisible({ timeout: 20000 });
-  // Select the row and share via the toolbar's batch-Share button (the
-  // per-row action lives in el-table's fixed column, which duplicates the
-  // row in a separate table).
+  // Select the row and share via the batch bar's Share button (the redesign
+  // moved batch actions out of the toolbar into the selection batch bar).
   await row.locator(".el-checkbox__inner").click();
-  await page.locator(".netdisk-actions button", { hasText: /share/i }).first().click();
+  await page.locator(".netdisk-batch-bar button", { hasText: /share|分享/i }).first().click();
   const dialog = page.locator(".el-dialog:visible");
   await expect(dialog).toBeVisible();
 

@@ -121,8 +121,10 @@ test("netdisk: deleting an external share asks first, and cancel keeps it", asyn
   await admin.dispose();
 
   await openTab(page, "netdisk");
-  const sharesCard = page.locator(".card", { hasText: "外链" }).first();
-  const shareRow = sharesCard.locator(".el-table__row", { hasText: "confirm-share" }).first();
+  // External links moved into their own tab: open it (label 外链 (n); anchor
+  // the regex so the admin-wide 全部外链 (n) tab can never match).
+  await page.locator(".netdisk-tabs .el-tabs__item", { hasText: /^外链 \(\d+\)$/ }).click();
+  const shareRow = page.locator(".el-table__row", { hasText: "confirm-share" }).first();
   await shareRow.waitFor();
 
   // Cancel leaves the share alive.
@@ -130,13 +132,13 @@ test("netdisk: deleting an external share asks first, and cancel keeps it", asyn
   const box = page.locator(".el-message-box:visible");
   await expect(box).toContainText("confirm-share");
   await box.locator("button").first().click();
-  await expect(sharesCard.locator(".el-table__row", { hasText: "confirm-share" })).toHaveCount(1);
+  await expect(shareRow).toBeVisible();
 
   // Confirming removes it.
   await shareRow.locator("button", { hasText: "删除" }).click();
   await box.waitFor();
   await box.locator("button").last().click();
-  await expect(sharesCard.locator(".el-table__row", { hasText: "confirm-share" })).toHaveCount(0, { timeout: 10000 });
+  await expect(page.locator(".el-table__row", { hasText: "confirm-share" })).toHaveCount(0, { timeout: 10000 });
 });
 
 test("images: pull with an empty reference warns instead of closing silently", async ({ page }) => {
@@ -212,6 +214,8 @@ test("user groups: create via prompt and edit settings", async ({ page }) => {
   await openTab(page, "users");
   await row(page, "admin").waitFor();
 
+  // Groups moved into their own tab on the redesigned Users page.
+  await page.locator(".el-tabs__item", { hasText: "用户组" }).first().click();
   await page.locator("button", { hasText: "新建用户组" }).first().click();
   await page.locator(".el-message-box__input input").fill("crud-group");
   await page.locator(".el-message-box__btns button").last().click();
@@ -234,12 +238,14 @@ test("settings: dark theme, site name, registries CRUD", async ({ page }) => {
   await page.locator("button", { hasText: "浅色" }).first().click();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
 
-  // site name save updates the sidebar brand
+  // site name save updates the sidebar brand (lives in the 管理员设置 tab)
+  await page.locator(".el-tabs__item", { hasText: "管理员设置" }).click();
   await page.locator(".row", { hasText: "站点设置" }).locator("input").first().fill("CRUD 站点");
   await page.locator("button", { hasText: "保存站点名称" }).click();
   await expect(page.locator(".shell-aside .brand-text")).toContainText("CRUD 站点", { timeout: 8000 });
 
-  // registry add + delete
+  // registry add + delete (镜像仓库 tab)
+  await page.locator(".el-tabs__item", { hasText: "镜像仓库" }).click();
   await page.locator("button", { hasText: "添加仓库" }).first().click();
   let dlg = page.locator(".el-dialog:visible").first();
   await dlg.locator("input").nth(0).fill("crud-registry");
