@@ -1,43 +1,57 @@
 <template>
   <div class="stack">
-    <div class="card">
-      <div class="card-head">
+    <div class="card help-hero">
+      <div class="help-hero-main">
         <h2>{{ tt("help.gettingStarted") }}</h2>
-        <!-- The version chip is platform information — admins only. -->
-        <span v-if="admin" class="hint">v{{ version }}</span>
+        <p>{{ tt("help.intro") }}</p>
       </div>
-      <p class="hint">{{ tt("help.intro") }}</p>
-      <div class="grid two">
-        <section class="col">
-          <div class="card inner">
-            <div class="card-head"><h2>{{ tt("help.forAllUsers") }}</h2></div>
-            <ol>
-              <li v-for="(x, i) in userBasics" :key="i">{{ x }}</li>
-            </ol>
-          </div>
-          <div class="card inner">
-            <div class="card-head"><h2>{{ tt("help.tipsAccount") }}</h2></div>
-            <ul>
-              <li v-for="(x, i) in tips" :key="i">{{ x }}</li>
-            </ul>
-          </div>
-        </section>
-        <section class="col">
-          <div class="card inner">
-            <div class="card-head"><h2>{{ tt("help.troubleshooting") }}</h2></div>
-            <ul>
-              <li v-for="(x, i) in troubleshooting" :key="i">{{ x }}</li>
-            </ul>
-          </div>
-          <div class="card inner">
-            <div class="card-head"><h2>{{ admin ? tt("help.adminGuide") : tt("help.needAdminHelp") }}</h2></div>
-            <ol v-if="admin">
-              <li v-for="(x, i) in adminBasics" :key="i">{{ x }}</li>
-            </ol>
-            <p v-else class="hint">{{ tt("help.needAdminHint") }}</p>
-          </div>
-        </section>
+      <div class="help-hero-meta">
+        <el-tag v-if="admin" size="small" type="info" class="mono">v{{ version }}</el-tag>
+        <span class="shortcut-badge"><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd></span>
       </div>
+    </div>
+
+    <div class="help-grid">
+      <section class="card help-card">
+        <div class="card-head">
+          <span class="stat-icon-badge tint-blue"><v-icon name="dashboard" :size="16" /></span>
+          <h2>{{ tt("help.forAllUsers") }}</h2>
+        </div>
+        <ol class="help-list">
+          <li v-for="(x, i) in userBasics" :key="i">{{ x }}</li>
+        </ol>
+      </section>
+
+      <section class="card help-card">
+        <div class="card-head">
+          <span class="stat-icon-badge tint-orange"><v-icon name="errors" :size="16" /></span>
+          <h2>{{ tt("help.troubleshooting") }}</h2>
+        </div>
+        <ul class="help-list">
+          <li v-for="(x, i) in troubleshooting" :key="i">{{ x }}</li>
+        </ul>
+      </section>
+
+      <section class="card help-card">
+        <div class="card-head">
+          <span class="stat-icon-badge tint-green"><v-icon name="check-circle" :size="16" /></span>
+          <h2>{{ tt("help.tipsAccount") }}</h2>
+        </div>
+        <ul class="help-list">
+          <li v-for="(x, i) in tips" :key="i">{{ x }}</li>
+        </ul>
+      </section>
+
+      <section class="card help-card">
+        <div class="card-head">
+          <span class="stat-icon-badge tint-purple"><v-icon name="shield" :size="16" /></span>
+          <h2>{{ admin ? tt("help.adminGuide") : tt("help.needAdminHelp") }}</h2>
+        </div>
+        <ol v-if="admin" class="help-list">
+          <li v-for="(x, i) in adminBasics" :key="i">{{ x }}</li>
+        </ol>
+        <p v-else class="hint" style="margin: 0">{{ tt("help.needAdminHint") }}</p>
+      </section>
     </div>
   </div>
 </template>
@@ -45,9 +59,11 @@
 <script>
 import { store, isAdmin, canMutate } from "@/store";
 import { tt } from "@/i18n";
+import VIcon from "@/components/VIcon.vue";
 
 export default {
   name: "Help",
+  components: { VIcon },
   computed: {
     admin() { return isAdmin(); },
     version() { return store.me?.version || "dev"; },
@@ -74,10 +90,34 @@ export default {
 </script>
 
 <style scoped>
-.grid.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--gap); }
-@media (max-width: 800px) { .grid.two { grid-template-columns: minmax(0, 1fr); } }
-.col { display: flex; flex-direction: column; gap: var(--gap); }
-.card.inner { box-shadow: none; background: var(--fill); }
-.card-head h2 { flex: 1; }
-ol, ul { margin: 0; padding-left: 20px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+.help-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.help-hero-main h2 { margin: 0 0 4px; font-size: 16px; }
+.help-hero-main p { margin: 0; color: var(--muted); font-size: 13px; }
+.help-hero-meta { display: flex; align-items: center; gap: 10px; }
+.shortcut-badge {
+  font-size: 12px;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-ctrl);
+  padding: 4px 10px;
+}
+.shortcut-badge kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: var(--ink);
+  font-weight: 600;
+}
+.help-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--gap); }
+@media (max-width: 860px) { .help-grid { grid-template-columns: minmax(0, 1fr); } }
+.help-card .card-head { margin-bottom: 12px; }
+.help-card .stat-icon-badge { width: 30px; height: 30px; border-radius: 8px; }
+.help-list { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.85; }
+.help-list li + li { margin-top: 4px; }
 </style>

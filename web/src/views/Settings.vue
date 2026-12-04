@@ -1,284 +1,320 @@
 <template>
-  <div class="stack settings-page">
-    <!-- Personal section: iOS-style grouped list. Selects save on change;
-         text inputs keep an explicit save per row. -->
-    <p class="group-caption">{{ tt("settings.sectionPersonal") }}</p>
-    <div class="card group">
-      <div class="row">
-        <span class="row-icon tint-blue"><v-icon name="languages" :size="16" /></span>
-        <div class="row-main">
-          <div class="row-title">{{ tt("settings.language") }}</div>
-          <div class="row-desc">{{ tt("settings.languageSub") }}</div>
-        </div>
-        <el-select v-model="userLanguage" size="small" class="row-select" @change="saveUserLanguage">
-          <el-option v-for="lang in langs" :key="lang" :value="lang" :label="langName(lang)" />
-        </el-select>
-      </div>
+  <div class="settings-shell">
+    <el-tabs v-model="activeTab" class="page-tabs settings-tabs">
+      <!-- Personal Preferences -->
+      <el-tab-pane :label="tt('settings.sectionPersonal')" name="personal">
+        <div class="stack settings-col">
+          <div class="card group">
+            <div class="row">
+              <span class="row-icon tint-blue"><v-icon name="languages" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.language") }}</div>
+                <div class="row-desc">{{ tt("settings.languageSub") }}</div>
+              </div>
+              <el-select v-model="userLanguage" class="row-select" @change="saveUserLanguage">
+                <el-option v-for="lang in langs" :key="lang" :value="lang" :label="langName(lang)" />
+              </el-select>
+            </div>
 
-      <!-- Shared-disk access: the caller's persistent preference for their
-           subfolder (read-only default or read-write). Hidden when the group
-           has no shared-disk root configured. -->
-      <div v-if="s.me?.sharedDiskConfigured" class="row">
-        <span class="row-icon tint-purple"><v-icon name="disks" :size="16" /></span>
-        <div class="row-main">
-          <div class="row-title">{{ tt("settings.sharedDiskAccess") }}</div>
-          <div class="row-desc">{{ tt("settings.sharedDiskAccessHint") }}</div>
+            <div v-if="s.me?.sharedDiskConfigured" class="row">
+              <span class="row-icon tint-purple"><v-icon name="disks" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.sharedDiskAccess") }}</div>
+                <div class="row-desc">{{ tt("settings.sharedDiskAccessHint") }}</div>
+              </div>
+              <el-select v-model="sharedDiskReadWrite" class="row-select" @change="saveSharedDisk">
+                <el-option value="ro" :label="tt('settings.sharedDiskReadOnly')" />
+                <el-option value="rw" :label="tt('settings.sharedDiskReadWrite')" />
+              </el-select>
+            </div>
+
+            <div class="row">
+              <span class="row-icon tint-brand"><v-icon :name="s.isDark ? 'moon' : 'sun'" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.appearance") }}</div>
+                <div class="row-desc">{{ tt("settings.appearanceHint") }}</div>
+              </div>
+              <div class="theme-segment">
+                <button
+                  v-for="opt in ['auto', 'light', 'dark']"
+                  :key="opt"
+                  class="theme-seg-btn"
+                  :class="{ active: s.theme === opt }"
+                  type="button"
+                  @click="pickTheme(opt)"
+                >{{ tt("theme." + opt) }}</button>
+              </div>
+            </div>
+
+            <div class="row wrap">
+              <span class="row-icon tint-brand"><v-icon name="palette" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.themePack") }}</div>
+                <div class="row-desc">{{ tt("settings.themePackHint") }}</div>
+              </div>
+              <div class="pack-grid">
+                <button
+                  v-for="p in packs"
+                  :key="p.id"
+                  class="pack-card"
+                  :class="{ active: s.pack === p.id }"
+                  type="button"
+                  @click="pickPack(p.id)"
+                >
+                  <span class="pack-preview" :style="{ '--p-bg': p.preview.bg, '--p-card': p.preview.card, '--p-side': p.preview.side, '--p-brand': p.preview.brand }" aria-hidden="true">
+                    <span class="pp-side"></span>
+                    <span class="pp-main">
+                      <span class="pp-line w60"></span>
+                      <span class="pp-cards"><i></i><i></i></span>
+                      <span class="pp-line w80"></span>
+                      <span class="pp-line w40"></span>
+                    </span>
+                    <span class="pp-dot"></span>
+                  </span>
+                  <span class="pack-name">{{ tt("theme.pack." + p.id) }}</span>
+                  <span class="pack-desc">{{ tt("theme.pack." + p.id + "Sub") }}</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="row">
+              <span class="row-icon tint-red"><v-icon name="key" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.changePassword") }}</div>
+                <div class="row-desc">{{ tt("settings.changePasswordSub") }}</div>
+              </div>
+              <el-button @click="openPassword">{{ tt("settings.changePasswordBtn") }}</el-button>
+            </div>
+          </div>
         </div>
-        <el-select v-model="sharedDiskReadWrite" size="small" class="row-select" @change="saveSharedDisk">
-          <el-option value="ro" :label="tt('settings.sharedDiskReadOnly')" />
-          <el-option value="rw" :label="tt('settings.sharedDiskReadWrite')" />
-        </el-select>
-      </div>
-      <!-- Appearance: macOS segmented control, light / dark / follow system. -->
-      <div class="row">
-        <span class="row-icon tint-brand"><v-icon :name="s.isDark ? 'moon' : 'sun'" :size="16" /></span>
-        <div class="row-main">
-          <div class="row-title">{{ tt("settings.appearance") }}</div>
-          <div class="row-desc">{{ tt("settings.appearanceHint") }}</div>
+      </el-tab-pane>
+
+      <!-- Admin: Site & Policy -->
+      <el-tab-pane v-if="isAdmin()" :label="tt('settings.sectionAdmin')" name="admin">
+        <div class="stack settings-col">
+          <div class="card group">
+            <div class="row">
+              <span class="row-icon tint-blue"><v-icon name="languages" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.defaultLanguage") }}</div>
+                <div class="row-desc">{{ tt("admin.userCanOverride") }}</div>
+              </div>
+              <el-select v-model="defaultLanguage" class="row-select" :placeholder="tt('settings.followBrowser')" @change="saveDefaultLanguage">
+                <el-option value="" :label="tt('settings.followBrowser')" />
+                <el-option v-for="lang in langs" :key="lang" :value="lang" :label="langName(lang)" />
+              </el-select>
+            </div>
+
+            <div class="row wrap">
+              <span class="row-icon tint-green"><v-icon name="pencil" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.siteSettings") }}</div>
+                <div class="row-desc">{{ tt("settings.siteNameHint") }}</div>
+              </div>
+              <div class="row-input">
+                <el-input v-model="siteName" :placeholder="tt('settings.siteNamePlaceholder')" />
+                <el-button type="primary" @click="saveSite">{{ tt("settings.saveSite") }}</el-button>
+                <el-tag v-if="siteDirty" type="warning" size="small" style="align-self: center">{{ tt("settings.unsaved") }}</el-tag>
+              </div>
+            </div>
+
+            <div class="row wrap">
+              <span class="row-icon tint-indigo"><v-icon name="users" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.userCapacity") }}</div>
+                <div class="row-desc">{{ tt("settings.userCapacityHint") }}</div>
+              </div>
+              <div class="row-input">
+                <el-input v-model="capacity" type="number" min="1" max="9999" :placeholder="tt('settings.userCapacityPlaceholder')" />
+                <el-button type="primary" @click="saveCapacity">{{ tt("settings.saveUserCapacity") }}</el-button>
+                <el-tag v-if="capacityDirty" type="warning" size="small" style="align-self: center">{{ tt("settings.unsaved") }}</el-tag>
+              </div>
+            </div>
+
+            <div class="row wrap">
+              <span class="row-icon tint-orange"><v-icon name="building" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.companyRestriction") }}</div>
+                <div class="row-desc">{{ tt("settings.companyRestrictionHint") }}</div>
+              </div>
+              <div class="row-input">
+                <el-input v-model="tenantKey" :placeholder="tt('settings.tenantKeyPlaceholder')" />
+                <el-button type="primary" @click="saveCompany">{{ tt("settings.saveCompany") }}</el-button>
+                <el-tag v-if="companyDirty" type="warning" size="small" style="align-self: center">{{ tt("settings.unsaved") }}</el-tag>
+              </div>
+            </div>
+
+            <div class="row">
+              <span class="row-icon tint-teal"><v-icon name="stacks" :size="16" /></span>
+              <div class="row-main">
+                <div class="row-title">{{ tt("settings.stacksToggle") }}</div>
+                <div class="row-desc">{{ tt("settings.stacksToggleHint") }}</div>
+              </div>
+              <el-switch v-model="stacksEnabled" @change="saveStacks" />
+            </div>
+          </div>
         </div>
-        <div class="theme-segment">
-          <button
-            v-for="opt in ['auto', 'light', 'dark']"
-            :key="opt"
-            class="theme-seg-btn"
-            :class="{ active: s.theme === opt }"
-            type="button"
-            @click="pickTheme(opt)"
-          >{{ tt("theme." + opt) }}</button>
-        </div>
-      </div>
-      <!-- Theme pack: three complete visual languages, each with its own
-           surfaces, radii and accent; pairs with the light/dark toggle above. -->
-      <div class="row wrap">
-        <span class="row-icon tint-brand"><v-icon name="palette" :size="16" /></span>
-        <div class="row-main">
-          <div class="row-title">{{ tt("settings.themePack") }}</div>
-          <div class="row-desc">{{ tt("settings.themePackHint") }}</div>
-        </div>
-        <div class="pack-grid">
-          <button
-            v-for="p in packs"
-            :key="p.id"
-            class="pack-card"
-            :class="{ active: s.pack === p.id }"
-            type="button"
-            @click="pickPack(p.id)"
+      </el-tab-pane>
+
+      <!-- Admin: Registries -->
+      <el-tab-pane v-if="isAdmin()" :label="tt('settings.registries')" name="registries">
+        <div class="card settings-col">
+          <div class="form-card-head">
+            <div class="form-card-titles">
+              <h2>{{ tt("settings.registries") }}</h2>
+              <p>{{ tt("settings.registriesSub") }}</p>
+            </div>
+            <el-button type="primary" @click="openRegistry(null)">{{ tt("settings.addRegistry") }}</el-button>
+          </div>
+          <el-table
+            :data="registries"
+            size="small"
+            :empty-text="tt('settings.noRegistries')"
+            :row-class-name="s.isMobile ? 'row-tappable' : ''"
+            @row-click="onRowClick"
           >
-            <span class="pack-preview" :style="{ '--p-bg': p.preview.bg, '--p-card': p.preview.card, '--p-side': p.preview.side, '--p-brand': p.preview.brand }" aria-hidden="true">
-              <span class="pp-side"></span>
-              <span class="pp-main">
-                <span class="pp-line w60"></span>
-                <span class="pp-cards">
-                  <i></i><i></i>
-                </span>
-                <span class="pp-line w80"></span>
-                <span class="pp-line w40"></span>
-              </span>
-              <span class="pp-dot"></span>
-            </span>
-            <span class="pack-name">{{ tt("theme.pack." + p.id) }}</span>
-            <span class="pack-desc">{{ tt("theme.pack." + p.id + "Sub") }}</span>
-          </button>
-        </div>
-      </div>
+            <el-table-column :label="tt('common.name')" min-width="110">
+              <template #default="{ row }">
+                <div><span class="primary-line" :title="row.name">{{ row.name }}</span></div>
+                <div v-if="s.isMobile" class="secondary-line mono" :title="row.url">{{ row.url }}</div>
+              </template>
+            </el-table-column>
+            <el-table-column v-if="!s.isMobile" :label="tt('settings.colUrl')" min-width="200">
+              <template #default="{ row }"><span class="secondary-line mono" :title="row.url">{{ row.url }}</span></template>
+            </el-table-column>
+            <el-table-column v-if="!s.isMobile" :label="tt('settings.colUsername')" width="140">
+              <template #default="{ row }"><span class="secondary-line" :title="row.username">{{ row.username || "-" }}</span></template>
+            </el-table-column>
+            <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="180" fixed="right">
+              <template #default="{ row }">
+                <el-button link size="small" @click="testRegistry(row)">{{ tt("settings.test") }}</el-button>
+                <el-button link size="small" @click="openRegistry(row)">{{ tt("common.edit") }}</el-button>
+                <el-button link size="small" class="danger-text" @click="deleteRegistry(row)">{{ tt("common.delete") }}</el-button>
+              </template>
+            </el-table-column>
+          </el-table>
 
-      <!-- Password: self-service rotation. The server verifies the current
-           credential, stores the new hash and bumps the session epoch — other
-           devices get logged out, this browser is re-issued its cookie. -->
-      <div class="row">
-        <span class="row-icon tint-red"><v-icon name="key" :size="16" /></span>
-        <div class="row-main">
-          <div class="row-title">{{ tt("settings.changePassword") }}</div>
-          <div class="row-desc">{{ tt("settings.changePasswordSub") }}</div>
+          <action-sheet
+            v-model:visible="sheet.visible"
+            :title="sheet.row?.name || ''"
+            :subtitle="sheet.row?.url || ''"
+            :items="[
+              { key: 'test', label: tt('settings.test'), icon: 'CircleCheck' },
+              { key: 'edit', label: tt('common.edit'), icon: 'Edit' },
+              { key: 'delete', label: tt('common.delete'), icon: 'Delete', danger: true },
+            ]"
+            :columns="3"
+            @select="onSheetSelect"
+          />
         </div>
-        <el-button size="small" @click="openPassword">{{ tt("settings.changePasswordBtn") }}</el-button>
-      </div>
-    </div>
+      </el-tab-pane>
 
-    <!-- Admin section -->
-    <template v-if="isAdmin()">
-      <p class="group-caption">{{ tt("settings.sectionAdmin") }}</p>
-      <div class="card group">
-        <div class="row">
-          <span class="row-icon tint-blue"><v-icon name="languages" :size="16" /></span>
-          <div class="row-main">
-            <div class="row-title">{{ tt("settings.defaultLanguage") }}</div>
-            <div class="row-desc">{{ tt("admin.userCanOverride") }}</div>
+      <!-- Admin: Integrations (MCP External & Feishu SSO) -->
+      <el-tab-pane v-if="isAdmin()" :label="tt('settings.mcpExternal') + ' / ' + tt('settings.feishuSso')" name="integrations">
+        <div class="stack settings-col">
+          <div class="card">
+            <div class="form-card-head">
+              <div class="form-card-titles">
+                <h2>{{ tt("settings.mcpExternal") }}</h2>
+                <p>{{ tt("settings.mcpExternalSub") }}</p>
+              </div>
+              <el-tag v-if="mcpRemote" size="small" :type="mcpRemote.running ? 'success' : 'info'">
+                {{ mcpRemote.running ? tt("settings.mcpListening", { addr: mcpRemote.listenAddr || "" }) : tt("settings.mcpStopped") }}
+              </el-tag>
+            </div>
+            <div class="switch-row">
+              <span>{{ tt("settings.mcpEnableExternal") }}</span>
+              <el-switch v-model="mcpForm.enabled" />
+            </div>
+            <el-form label-position="top">
+              <div class="form-grid">
+                <el-form-item :label="tt('settings.mcpDomainPlaceholder')">
+                  <el-input v-model="mcpForm.domain" :placeholder="tt('settings.mcpDomainPlaceholder')" />
+                </el-form-item>
+                <el-form-item :label="tt('settings.mcpPortPlaceholder')">
+                  <el-input v-model="mcpForm.port" type="number" min="1024" max="65535" :placeholder="tt('settings.mcpPortPlaceholder')" />
+                </el-form-item>
+              </div>
+              <el-form-item :label="tt('settings.mcpSafeNetPlaceholder')">
+                <el-input v-model="mcpForm.safeNetwork" :placeholder="tt('settings.mcpSafeNetPlaceholder')" />
+              </el-form-item>
+            </el-form>
+            <p class="hint">{{ tt("settings.mcpSafeHint") }}</p>
+            <p class="hint">{{ tt("settings.mcpTunnel") }}<span class="mono">cloudflared tunnel --url http://127.0.0.1:{{ mcpForm.port || 19090 }}</span></p>
+            <p v-if="mcpRemote?.baseUrl" class="hint">
+              {{ mcpUsersSeePrefix }}<span class="mono">{{ mcpRemote.baseUrl }}</span>{{ mcpUsersSeeSuffix }}
+            </p>
+            <div class="form-actions" style="align-items: center; gap: 10px">
+              <el-tag v-if="mcpDirty" type="warning" size="small">{{ tt("settings.unsaved") }}</el-tag>
+              <el-button type="primary" @click="saveMcpRemote">{{ tt("settings.saveExternal") }}</el-button>
+            </div>
           </div>
-          <el-select v-model="defaultLanguage" size="small" class="row-select" :placeholder="tt('settings.followBrowser')" @change="saveDefaultLanguage">
-            <el-option value="" :label="tt('settings.followBrowser')" />
-            <el-option v-for="lang in langs" :key="lang" :value="lang" :label="langName(lang)" />
-          </el-select>
-        </div>
 
-        <div class="row wrap">
-          <span class="row-icon tint-green"><v-icon name="pencil" :size="16" /></span>
-          <div class="row-main">
-            <div class="row-title">{{ tt("settings.siteSettings") }}</div>
-            <div class="row-desc">{{ tt("settings.siteNameHint") }}</div>
-          </div>
-          <div class="row-input">
-            <el-input v-model="siteName" :placeholder="tt('settings.siteNamePlaceholder')" size="small" />
-            <el-button type="primary" size="small" @click="saveSite">{{ tt("settings.saveSite") }}</el-button>
-          </div>
-        </div>
-
-        <div class="row wrap">
-          <span class="row-icon tint-indigo"><v-icon name="users" :size="16" /></span>
-          <div class="row-main">
-            <div class="row-title">{{ tt("settings.userCapacity") }}</div>
-            <div class="row-desc">{{ tt("settings.userCapacityHint") }}</div>
-          </div>
-          <div class="row-input">
-            <el-input v-model="capacity" type="number" min="1" max="9999" :placeholder="tt('settings.userCapacityPlaceholder')" size="small" />
-            <el-button type="primary" size="small" @click="saveCapacity">{{ tt("settings.saveUserCapacity") }}</el-button>
-          </div>
-        </div>
-
-        <div class="row wrap">
-          <span class="row-icon tint-orange"><v-icon name="building" :size="16" /></span>
-          <div class="row-main">
-            <div class="row-title">{{ tt("settings.companyRestriction") }}</div>
-            <div class="row-desc">{{ tt("settings.companyRestrictionHint") }}</div>
-          </div>
-          <div class="row-input">
-            <el-input v-model="tenantKey" :placeholder="tt('settings.tenantKeyPlaceholder')" size="small" />
-            <el-button type="primary" size="small" @click="saveCompany">{{ tt("settings.saveCompany") }}</el-button>
-          </div>
-        </div>
-
-        <!-- Stacks feature toggle: regular users get compose stacks only
-             while this is on; admins always keep access. -->
-        <div class="row">
-          <span class="row-icon tint-teal"><v-icon name="stacks" :size="16" /></span>
-          <div class="row-main">
-            <div class="row-title">{{ tt("settings.stacksToggle") }}</div>
-            <div class="row-desc">{{ tt("settings.stacksToggleHint") }}</div>
-          </div>
-          <el-switch v-model="stacksEnabled" @change="saveStacks" />
-        </div>
-      </div>
-
-      <!-- Registries -->
-      <div class="card">
-        <div class="form-card-head">
-          <div class="form-card-titles">
-            <h2>{{ tt("settings.registries") }}</h2>
-            <p>{{ tt("settings.registriesSub") }}</p>
-          </div>
-          <el-button type="primary" size="small" @click="openRegistry(null)">{{ tt("settings.addRegistry") }}</el-button>
-        </div>
-        <el-table
-          :data="registries"
-          size="small"
-          :empty-text="tt('settings.noRegistries')"
-          :row-class-name="s.isMobile ? 'row-tappable' : ''"
-          @row-click="onRowClick"
-        >
-          <el-table-column :label="tt('common.name')" min-width="110">
-            <template #default="{ row }">
-              <div><span class="primary-line" :title="row.name">{{ row.name }}</span></div>
-              <div v-if="s.isMobile" class="secondary-line mono" :title="row.url">{{ row.url }}</div>
-            </template>
-          </el-table-column>
-          <el-table-column v-if="!s.isMobile" :label="tt('settings.colUrl')" min-width="200">
-            <template #default="{ row }"><span class="secondary-line mono" :title="row.url">{{ row.url }}</span></template>
-          </el-table-column>
-          <el-table-column v-if="!s.isMobile" :label="tt('settings.colUsername')" width="140">
-            <template #default="{ row }"><span class="secondary-line" :title="row.username">{{ row.username || "-" }}</span></template>
-          </el-table-column>
-          <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="170" fixed="right">
-            <template #default="{ row }">
-              <el-button link size="small" @click="testRegistry(row)">{{ tt("settings.test") }}</el-button>
-              <el-button link size="small" @click="openRegistry(row)">{{ tt("common.edit") }}</el-button>
-              <el-button link size="small" class="danger-text" @click="deleteRegistry(row)">{{ tt("common.delete") }}</el-button>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <!-- Phone-width rows: tap for the bottom action sheet. -->
-        <action-sheet
-          v-model:visible="sheet.visible"
-          :title="sheet.row?.name || ''"
-          :subtitle="sheet.row?.url || ''"
-          :items="[
-            { key: 'test', label: tt('settings.test'), icon: 'CircleCheck' },
-            { key: 'edit', label: tt('common.edit'), icon: 'Edit' },
-            { key: 'delete', label: tt('common.delete'), icon: 'Delete', danger: true },
-          ]"
-          :columns="3"
-          @select="onSheetSelect"
-        />
-      </div>
-
-      <!-- MCP external publish -->
-      <div class="card">
-        <div class="form-card-head">
-          <div class="form-card-titles">
-            <h2>{{ tt("settings.mcpExternal") }}</h2>
-            <p>{{ tt("settings.mcpExternalSub") }}</p>
-          </div>
-          <el-tag v-if="mcpRemote" size="small" :type="mcpRemote.running ? 'success' : 'info'">
-            {{ mcpRemote.running ? tt("settings.mcpListening", { addr: mcpRemote.listenAddr || "" }) : tt("settings.mcpStopped") }}
-          </el-tag>
-        </div>
-        <div class="switch-row">
-          <span>{{ tt("settings.mcpEnableExternal") }}</span>
-          <el-switch v-model="mcpForm.enabled" />
-        </div>
-        <div class="form-grid">
-          <el-input v-model="mcpForm.domain" :placeholder="tt('settings.mcpDomainPlaceholder')" size="small" />
-          <el-input v-model="mcpForm.port" type="number" min="1024" max="65535" :placeholder="tt('settings.mcpPortPlaceholder')" size="small" />
-          <el-input v-model="mcpForm.safeNetwork" :placeholder="tt('settings.mcpSafeNetPlaceholder')" size="small" />
-        </div>
-        <p class="hint">{{ tt("settings.mcpSafeHint") }}</p>
-        <p class="hint">{{ tt("settings.mcpTunnel") }}<span class="mono">cloudflared tunnel --url http://127.0.0.1:{{ mcpForm.port || 19090 }}</span></p>
-        <p v-if="mcpUsersSee" class="hint" v-html="mcpUsersSee"></p>
-        <div class="form-actions">
-          <el-button type="primary" size="small" @click="saveMcpRemote">{{ tt("settings.saveExternal") }}</el-button>
-        </div>
-      </div>
-
-      <!-- Feishu SSO -->
-      <div class="card">
-        <div class="form-card-head">
-          <div class="form-card-titles">
-            <h2>{{ tt("settings.feishuSso") }}</h2>
-            <p>{{ tt("settings.feishuSsoSub") }}</p>
+          <div class="card">
+            <div class="form-card-head">
+              <div class="form-card-titles">
+                <h2>{{ tt("settings.feishuSso") }}</h2>
+                <p>{{ tt("settings.feishuSsoSub") }}</p>
+              </div>
+            </div>
+            <div class="switch-row">
+              <span>{{ tt("settings.enableFeishu") }}</span>
+              <el-switch v-model="feishu.enabled" />
+            </div>
+            <el-form label-position="top">
+              <div class="form-grid">
+                <el-form-item :label="tt('settings.appIdPlaceholder')">
+                  <el-input v-model="feishu.appId" :placeholder="tt('settings.appIdPlaceholder')" />
+                </el-form-item>
+                <el-form-item :label="tt('settings.appSecretPlaceholder')">
+                  <el-input v-model="feishu.appSecret" type="password" show-password :placeholder="feishu.appSecret ? tt('settings.appSecretKeep') : tt('settings.appSecretPlaceholder')" />
+                </el-form-item>
+              </div>
+            </el-form>
+            <p class="hint">{{ tt("settings.callbackUrl") }}<span class="mono">{{ location.origin }}/api/feishu/callback</span></p>
+            <p class="hint">{{ tt("settings.feishuBotHint") }}</p>
+            <div class="form-actions" style="align-items: center; gap: 10px">
+              <el-tag v-if="feishuDirty" type="warning" size="small">{{ tt("settings.unsaved") }}</el-tag>
+              <el-button type="primary" @click="saveFeishu">{{ tt("settings.saveFeishu") }}</el-button>
+            </div>
           </div>
         </div>
-        <div class="switch-row">
-          <span>{{ tt("settings.enableFeishu") }}</span>
-          <el-switch v-model="feishu.enabled" />
-        </div>
-        <div class="form-grid">
-          <el-input v-model="feishu.appId" :placeholder="tt('settings.appIdPlaceholder')" size="small" />
-          <el-input v-model="feishu.appSecret" type="password" show-password :placeholder="feishu.appSecret ? tt('settings.appSecretKeep') : tt('settings.appSecretPlaceholder')" size="small" />
-        </div>
-        <p class="hint">{{ tt("settings.callbackUrl") }}<span class="mono">{{ location.origin }}/api/feishu/callback</span></p>
-        <p class="hint">{{ tt("settings.feishuBotHint") }}</p>
-        <div class="form-actions">
-          <el-button type="primary" size="small" @click="saveFeishu">{{ tt("settings.saveFeishu") }}</el-button>
-        </div>
-      </div>
-    </template>
+      </el-tab-pane>
+    </el-tabs>
 
-    <el-dialog v-model="registryDialog.visible" :title="registryDialog.existing ? tt('settings.editRegistry', { name: registryDialog.existing.name }) : tt('settings.addRegistryTitle')" width="440px" append-to-body>
-      <el-input v-model="registryDialog.form.name" :placeholder="tt('settings.regNamePlaceholder')" size="small" class="mb" />
-      <el-input v-model="registryDialog.form.url" :placeholder="tt('settings.regUrlPlaceholder')" size="small" class="mb" />
-      <el-input v-model="registryDialog.form.username" :placeholder="tt('settings.regUserPlaceholder')" size="small" class="mb" />
-      <el-input v-model="registryDialog.form.token" type="password" show-password :placeholder="registryDialog.existing ? tt('settings.appSecretKeep') : tt('settings.regTokenPlaceholder2')" size="small" />
+    <el-dialog v-model="registryDialog.visible" :title="registryDialog.existing ? tt('settings.editRegistry', { name: registryDialog.existing.name }) : tt('settings.addRegistryTitle')" width="460px" append-to-body>
+      <el-form label-position="top">
+        <el-form-item :label="tt('common.name')" required>
+          <el-input v-model="registryDialog.form.name" :placeholder="tt('settings.regNamePlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="tt('settings.colUrl')" required>
+          <el-input v-model="registryDialog.form.url" :placeholder="tt('settings.regUrlPlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="tt('settings.colUsername')">
+          <el-input v-model="registryDialog.form.username" :placeholder="tt('settings.regUserPlaceholder')" />
+        </el-form-item>
+        <el-form-item :label="tt('settings.regTokenPlaceholder2')">
+          <el-input v-model="registryDialog.form.token" type="password" show-password :placeholder="registryDialog.existing ? tt('settings.appSecretKeep') : tt('settings.regTokenPlaceholder2')" />
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="registryDialog.visible = false">{{ tt("common.cancel") }}</el-button>
         <el-button type="primary" :loading="registryDialog.saving" @click="saveRegistry">{{ tt("common.save") }}</el-button>
       </template>
     </el-dialog>
 
-    <!-- Self-service password change. -->
-    <el-dialog v-model="pw.visible" :title="tt('settings.changePassword')" width="400px" append-to-body>
-      <el-input v-model="pw.current" type="password" show-password :placeholder="tt('settings.currentPassword')" size="small" class="mb" />
-      <el-input v-model="pw.next" type="password" show-password :placeholder="tt('settings.newPassword')" size="small" class="mb" />
-      <el-input v-model="pw.confirm" type="password" show-password :placeholder="tt('settings.confirmPassword')" size="small" @keyup.enter="savePassword" />
+    <el-dialog v-model="pw.visible" :title="tt('settings.changePassword')" width="420px" append-to-body>
+      <el-form label-position="top">
+        <el-form-item :label="tt('settings.currentPassword')" required>
+          <el-input v-model="pw.current" type="password" show-password :placeholder="tt('settings.currentPassword')" />
+        </el-form-item>
+        <el-form-item :label="tt('settings.newPassword')" required>
+          <el-input v-model="pw.next" type="password" show-password :placeholder="tt('settings.newPassword')" />
+        </el-form-item>
+        <el-form-item :label="tt('settings.confirmPassword')" required>
+          <el-input v-model="pw.confirm" type="password" show-password :placeholder="tt('settings.confirmPassword')" @keyup.enter="savePassword" />
+        </el-form-item>
+      </el-form>
       <template #footer>
         <el-button @click="pw.visible = false">{{ tt("common.cancel") }}</el-button>
         <el-button type="primary" :loading="pw.saving" @click="savePassword">{{ tt("common.confirm") }}</el-button>
@@ -292,7 +328,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "@/api";
 import { store, isAdmin, applySiteName, setTheme, setPack, PACKS } from "@/store";
 import { tt, setLanguage, errText } from "@/i18n";
-import { escapeHtml } from "@/lib/common.js";
 import { SUPPORTED_LANGS, getLanguageName, getCurrentLanguage } from "@/lib/i18n.js";
 import VIcon from "@/components/VIcon.vue";
 import ActionSheet from "@/components/ActionSheet.vue";
@@ -303,6 +338,7 @@ export default {
   data() {
     return {
       s: store,
+      activeTab: "personal",
       sheet: { visible: false, row: null },
       langs: SUPPORTED_LANGS,
       packs: PACKS,
@@ -317,19 +353,38 @@ export default {
       feishu: { appId: "", appSecret: "", enabled: false },
       mcpForm: { enabled: false, port: 19090, domain: "", safeNetwork: "openwrt-lan" },
       mcpRemote: null,
+      savedSnapshot: { siteName: "", capacity: "", tenantKey: "", mcp: "", feishu: "" },
       pw: { visible: false, current: "", next: "", confirm: "", saving: false },
       registryDialog: { visible: false, existing: null, saving: false, form: { name: "", url: "", username: "", token: "" } },
     };
   },
   computed: {
     location() { return window.location; },
-    // tt() interpolates params without escaping, and this string lands in
-    // v-html for the .mono span; escape the admin-supplied baseUrl so it can
-    // never carry markup into other users' settings page.
-    mcpUsersSee() {
-      if (!this.mcpRemote?.baseUrl) return "";
-      return tt("settings.mcpUsersSee", { url: `<span class='mono'>${escapeHtml(this.mcpRemote.baseUrl)}</span>` });
+    siteDirty() { return this.siteName !== this.savedSnapshot.siteName; },
+    capacityDirty() { return String(this.capacity) !== String(this.savedSnapshot.capacity); },
+    companyDirty() { return this.tenantKey !== this.savedSnapshot.tenantKey; },
+    mcpDirty() {
+      return JSON.stringify({
+        enabled: !!this.mcpForm.enabled,
+        port: Number(this.mcpForm.port) || 0,
+        domain: this.mcpForm.domain || "",
+        safeNetwork: this.mcpForm.safeNetwork || "",
+      }) !== this.savedSnapshot.mcp;
     },
+    feishuDirty() {
+      return JSON.stringify({
+        appId: this.feishu.appId || "",
+        appSecret: this.feishu.appSecret || "",
+        enabled: !!this.feishu.enabled,
+      }) !== this.savedSnapshot.feishu;
+    },
+    mcpUsersSeeParts() {
+      const sentinel = "__MUDP_URL_SPLIT__";
+      const full = tt("settings.mcpUsersSee", { url: sentinel });
+      return full.split(sentinel);
+    },
+    mcpUsersSeePrefix() { return this.mcpUsersSeeParts[0] || ""; },
+    mcpUsersSeeSuffix() { return this.mcpUsersSeeParts[1] || ""; },
   },
   async mounted() {
     this.defaultLanguage = store.me?.defaultLanguage || "";
@@ -358,6 +413,7 @@ export default {
         safeNetwork: mcp.safeNetwork || "openwrt-lan",
       };
     }
+    this.captureSnapshot();
   },
   methods: {
     tt,
@@ -375,17 +431,12 @@ export default {
       else if (item.key === "delete") this.deleteRegistry(row);
     },
     langName: getLanguageName,
-    pickTheme(pref) {
-      setTheme(pref);
-    },
-    pickPack(id) {
-      setPack(id);
-    },
+    pickTheme(pref) { setTheme(pref); },
+    pickPack(id) { setPack(id); },
     async saveUserLanguage() {
       try {
         await setLanguage(this.userLanguage);
         ElMessage.success(tt("settings.languageChanged"));
-        // Reload so every part of the app picks up the new language.
         setTimeout(() => location.reload(), 500);
       } catch (err) {
         ElMessage.error(errText(err));
@@ -398,7 +449,6 @@ export default {
         if (store.me) store.me.sharedDiskReadWrite = readWrite;
         ElMessage.success(tt("settings.sharedDiskAccessSaved"));
       } catch (err) {
-        // Roll the select back so it never shows a state the server refused.
         this.sharedDiskReadWrite = readWrite ? "ro" : "rw";
         ElMessage.error(errText(err));
       }
@@ -425,7 +475,6 @@ export default {
         this.pw.visible = false;
         ElMessage.success(tt("settings.passwordSaved"));
       } catch (err) {
-        // The backend's short reason list, localized like the login errors.
         const known = {
           "current password is incorrect": "settings.passwordWrongCurrent",
           "this account signs in through SSO and has no password": "settings.passwordSSOOnly",
@@ -447,6 +496,24 @@ export default {
         ElMessage.error(errText(err));
       }
     },
+    captureSnapshot() {
+      this.savedSnapshot = {
+        siteName: this.siteName || "",
+        capacity: String(this.capacity || ""),
+        tenantKey: this.tenantKey || "",
+        mcp: JSON.stringify({
+          enabled: !!this.mcpForm.enabled,
+          port: Number(this.mcpForm.port) || 0,
+          domain: this.mcpForm.domain || "",
+          safeNetwork: this.mcpForm.safeNetwork || "",
+        }),
+        feishu: JSON.stringify({
+          appId: this.feishu.appId || "",
+          appSecret: this.feishu.appSecret || "",
+          enabled: !!this.feishu.enabled,
+        }),
+      };
+    },
     async saveSite() {
       try {
         const res = await api("/api/admin/settings/site", {
@@ -455,6 +522,7 @@ export default {
         });
         this.siteName = res.siteName || "";
         applySiteName(this.siteName);
+        this.captureSnapshot();
         ElMessage.success(tt("settings.siteSaved"));
       } catch (err) {
         ElMessage.error(errText(err));
@@ -467,6 +535,7 @@ export default {
           body: JSON.stringify({ capacity: Number(this.capacity) || 50 }),
         });
         this.capacity = String(res.capacity);
+        this.captureSnapshot();
         ElMessage.success(tt("settings.userCapacitySaved"));
       } catch (err) {
         ElMessage.error(errText(err));
@@ -479,6 +548,7 @@ export default {
           body: JSON.stringify({ tenantKey: this.tenantKey || "" }),
         });
         this.tenantKey = res.tenantKey || "";
+        this.captureSnapshot();
         ElMessage.success(tt("settings.companySaved"));
       } catch (err) {
         ElMessage.error(errText(err));
@@ -492,7 +562,6 @@ export default {
         });
         ElMessage.success(tt("settings.stacksSaved"));
       } catch (err) {
-        // Roll the switch back so it never shows a state the server refused.
         this.stacksEnabled = !this.stacksEnabled;
         ElMessage.error(errText(err));
       }
@@ -508,6 +577,7 @@ export default {
           }),
         });
         store.feishu = !!this.feishu.enabled;
+        this.captureSnapshot();
         ElMessage.success(tt("settings.feishuSaved"));
       } catch (err) {
         ElMessage.error(errText(err));
@@ -525,9 +595,8 @@ export default {
           }),
         });
         this.mcpRemote = res;
-        // The MCP page builds its links from the user-facing copy of this
-        // config, so drop it too rather than show a stale domain.
         store.mcpRemote = null;
+        this.captureSnapshot();
         ElMessage.success(res.running ? tt("settings.mcpLive") : tt("settings.mcpSaved"));
       } catch (err) {
         ElMessage.error(errText(err));
@@ -586,56 +655,40 @@ export default {
 </script>
 
 <style scoped>
-/* iOS Settings-style single column: caption + grouped card of rows. */
-.settings-page { max-width: 780px; margin: 0 auto; }
-.group-caption { margin: 4px 6px -6px; font-size: 12px; font-weight: 600; color: var(--muted); }
-
-.row { display: flex; align-items: center; gap: 12px; padding: 13px 18px; }
-/* Grouped list: the rows carry the card's inset themselves, so the dividers
-   between them run edge to edge instead of floating inside a second pad. */
+.settings-shell { max-width: 860px; margin: 0 auto; }
+.settings-col { max-width: 860px; }
+.row { display: flex; align-items: center; gap: 14px; padding: 15px 20px; }
 .card.group { padding: 4px 0; }
 .group .row + .row { border-top: 1px solid var(--line); }
 .row.wrap { flex-wrap: wrap; }
 .row-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
   flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   color: #fff;
 }
-.tint-brand { background: var(--brand); }
-.tint-blue { background: var(--brand); }
-.tint-green { background: var(--ok); }
-.tint-purple { background: #8b5cf6; }
-.tint-teal { background: #14b8a6; }
-.tint-indigo { background: #6366f1; }
-.tint-orange { background: var(--warn); }
-.tint-red { background: var(--danger); }
 .row-main { flex: 1; min-width: 0; }
 .row-title { font-size: 13.5px; font-weight: 600; }
-.row-desc { font-size: 12px; color: var(--muted); margin-top: 1px; }
-.row-select { width: 150px; flex-shrink: 0; }
-/* Text-input rows: the editor takes the full width under the title. */
+.row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
+.row-select { width: 165px; flex-shrink: 0; }
 .row-input { flex-basis: 100%; display: flex; gap: 8px; margin-top: 10px; }
 .row-input .el-input { flex: 1; }
 
-/* Larger form cards (registries / MCP / Feishu SSO). */
-.form-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; flex-wrap: wrap; }
-.form-card-titles h2 { margin: 0; font-size: 14px; }
-.form-card-titles p { margin: 2px 0 0; color: var(--muted); font-size: 12px; }
-.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; padding: 4px 0 12px; }
-.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.form-grid .el-input:last-child:nth-child(odd) { grid-column: 1 / -1; }
+.form-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.form-card-titles h2 { margin: 0; font-size: 15px; }
+.form-card-titles p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13.5px; font-weight: 600; padding: 6px 0 14px; }
+.form-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
 .form-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
 
-.mb { margin-bottom: 8px; }
-/* macOS segmented control for the appearance picker. */
 .theme-segment {
   display: flex;
-  background: var(--fill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
   border-radius: 8px;
   padding: 2px;
   flex-shrink: 0;
@@ -654,12 +707,9 @@ export default {
   background: var(--card);
   color: var(--ink);
   font-weight: 600;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
 }
-/* Theme pack cards: a full-width row of three mini mockups. The preview is a
-   tiny fake window — sidebar rail, content lines, floating accent dot —
-   painted from the pack's own palette. Hover lifts, active rings in brand. */
-.pack-grid { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 2px; }
+.pack-grid { flex-basis: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 4px; }
 .pack-card {
   display: flex;
   flex-direction: column;
@@ -684,7 +734,7 @@ export default {
 .pack-preview {
   position: relative;
   width: 100%;
-  height: 52px;
+  height: 54px;
   border-radius: calc(var(--radius-ctrl) - 2px);
   background: var(--p-bg);
   border: 1px solid var(--line);
@@ -716,12 +766,7 @@ export default {
   .theme-segment { flex-basis: 100%; }
   .theme-seg-btn { flex: 1; }
   .pack-grid { grid-template-columns: minmax(0, 1fr); }
-}
-@media (max-width: 640px) {
   .form-grid { grid-template-columns: minmax(0, 1fr); }
-  .form-grid .el-input:last-child:nth-child(odd) { grid-column: auto; }
-  /* Phones: rows inset like every other card, and a select drops under its
-     title (as the appearance segment does) instead of squeezing the text. */
   .row { padding: 12px; }
   .row:has(.row-select) { flex-wrap: wrap; }
   .row-select { width: auto; flex-basis: 100%; }

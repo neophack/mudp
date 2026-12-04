@@ -1,88 +1,97 @@
 <template>
-  <el-dialog :model-value="visible" :title="tt('create.title')" width="620px" top="4vh" append-to-body @update:model-value="$emit('update:visible', $event)">
+  <el-dialog :model-value="visible" :title="tt('create.title')" width="640px" top="4vh" append-to-body @update:model-value="$emit('update:visible', $event)">
     <template v-if="!progress.active">
-      <el-form label-position="top" size="small" class="compact" @submit.prevent="submit">
-        <el-form-item :label="tt('common.name')" required>
-          <el-input v-model="form.name" :placeholder="tt('create.namePlaceholder')" />
-        </el-form-item>
-        <el-form-item required>
-          <el-select v-model="form.image" style="width: 100%" :placeholder="tt('create.selectImage')" @change="applyPreset">
-            <el-option v-for="img in images" :key="img.name" :value="img.name" :label="img.name + (hasPreset(img) ? ' ⚙' : '')" />
-          </el-select>
-          <div v-if="!images.length" class="hint no-images-hint">
-            {{ tt("create.noImages") }}
-            <el-button link type="primary" size="small" @click="goImages">{{ tt("create.goImages") }}</el-button>
-          </div>
-        </el-form-item>
-        <el-form-item :label="tt('common.gpu')">
-          <el-select v-model="form.gpus" style="width: 100%">
-            <el-option value="none" :label="tt('create.noGpu')" />
-            <el-option value="all" :label="tt('create.allGpus')" />
-            <el-option v-for="i in gpuIndexes" :key="i" :value="String(i)" :label="`GPU ${i}`" />
-          </el-select>
-        </el-form-item>
+      <el-form label-position="top" class="compact" @submit.prevent="submit">
+        <div class="form-row-2">
+          <el-form-item :label="tt('common.name')" required>
+            <el-input v-model="form.name" :placeholder="tt('create.namePlaceholder')" />
+          </el-form-item>
+          <el-form-item :label="tt('containers.colImage')" required>
+            <el-select v-model="form.image" style="width: 100%" :placeholder="tt('create.selectImage')" @change="applyPreset">
+              <el-option v-for="img in images" :key="img.name" :value="img.name" :label="img.name + (hasPreset(img) ? ' ⚙' : '')" />
+            </el-select>
+            <div v-if="!images.length" class="hint no-images-hint">
+              {{ tt("create.noImages") }}
+              <el-button link type="primary" size="small" @click="goImages">{{ tt("create.goImages") }}</el-button>
+            </div>
+          </el-form-item>
+        </div>
+
+        <div class="form-row-2">
+          <el-form-item :label="tt('common.gpu')">
+            <el-select v-model="form.gpus" style="width: 100%">
+              <el-option value="none" :label="tt('create.noGpu')" />
+              <el-option value="all" :label="tt('create.allGpus')" />
+              <el-option v-for="i in gpuIndexes" :key="i" :value="String(i)" :label="`GPU ${i}`" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="tt('create.restartPolicy')">
+            <el-select v-model="form.restartPolicy" style="width: 100%">
+              <el-option value="unless-stopped" :label="tt('create.policyUnlessStopped')" />
+              <el-option value="always" :label="tt('create.policyAlways')" />
+              <el-option value="on-failure" :label="tt('create.policyOnFailure')" />
+              <el-option value="no" :label="tt('create.policyNo')" />
+            </el-select>
+          </el-form-item>
+        </div>
+
         <el-form-item :label="tt('create.envPlaceholder')">
-          <el-input v-model="form.env" type="textarea" :rows="3" :placeholder="tt('create.envPlaceholder')" />
+          <el-input v-model="form.env" type="textarea" :rows="3" class="mono" :placeholder="tt('create.envPlaceholder')" />
         </el-form-item>
-        <el-form-item :label="tt('create.portsPlaceholder')">
-          <el-input v-model="form.ports" type="textarea" :rows="2" :placeholder="portPlaceholder" />
-        </el-form-item>
-        <el-form-item :label="tt('create.mountsPlaceholder')">
-          <el-input v-model="form.mounts" type="textarea" :rows="2" :placeholder="mountsPlaceholder" />
-        </el-form-item>
+
+        <div class="form-row-2">
+          <el-form-item :label="tt('create.portsPlaceholder')">
+            <el-input v-model="form.ports" type="textarea" :rows="2" class="mono" :placeholder="portPlaceholder" />
+          </el-form-item>
+          <el-form-item :label="tt('create.mountsPlaceholder')">
+            <el-input v-model="form.mounts" type="textarea" :rows="2" class="mono" :placeholder="mountsPlaceholder" />
+          </el-form-item>
+        </div>
+
         <el-form-item v-if="attachableNetworks.length" :label="tt('create.networks')">
+          <el-checkbox-group v-model="form.networks" class="check-grid">
+            <el-checkbox
+              v-for="n in attachableNetworks"
+              :key="n.fullName || n.name"
+              :value="n.fullName || n.name"
+              :disabled="isNetworkLocked(n)"
+            >
+              <span>{{ n.name }}</span>
+              <span v-if="originLabel(n)" class="hint"> ({{ originLabel(n) }})</span>
+              <span v-if="n.forward" class="hint"> · {{ tt("create.netHintForward") }}</span>
+              <span v-if="isNetworkLocked(n)" class="hint"> · {{ tt("create.networkNotInPool") }}</span>
+            </el-checkbox>
+          </el-checkbox-group>
+          <p v-if="forwardNets.length" class="hint" style="margin: 6px 0 0">{{ tt("create.forwardHint", { nets: forwardNets.join(", ") }) }}</p>
+        </el-form-item>
+
+        <div class="option-well">
           <div class="check-grid">
-            <label v-for="n in attachableNetworks" :key="n.fullName || n.name" class="check" :class="{ locked: isNetworkLocked(n) }">
-              <span class="check-main"><input
-                v-model="form.networks"
-                type="checkbox"
-                :value="n.fullName || n.name"
-                :disabled="isNetworkLocked(n)"
-              /> {{ n.name }}</span>
-              <span v-if="originLabel(n)" class="hint">({{ originLabel(n) }})</span>
-              <span v-if="n.forward" class="hint">· {{ tt("create.netHintForward") }}</span>
-              <span v-if="isNetworkLocked(n)" class="hint">· {{ tt("create.networkNotInPool") }}</span>
-            </label>
+            <el-checkbox v-model="form.forward8080">{{ tt("create.forward8080") }}</el-checkbox>
+            <el-checkbox v-model="form.forward8090">{{ tt("create.forward8090") }}</el-checkbox>
+            <el-checkbox v-model="form.mountNetdisk">{{ tt("create.mountNetdisk") }}</el-checkbox>
+            <el-checkbox v-model="form.mountShm">{{ tt("create.mountShm") }}</el-checkbox>
+            <el-checkbox v-if="s.me?.sharedDiskConfigured" v-model="form.mountSharedDisk">{{ tt("create.mountSharedDisk") }}</el-checkbox>
           </div>
-          <p v-if="forwardNets.length" class="hint">{{ tt("create.forwardHint", { nets: forwardNets.join(", ") }) }}</p>
-        </el-form-item>
-        <el-form-item :label="tt('create.restartPolicy')">
-          <el-select v-model="form.restartPolicy" style="width: 100%">
-            <el-option value="unless-stopped" :label="tt('create.policyUnlessStopped')" />
-            <el-option value="always" :label="tt('create.policyAlways')" />
-            <el-option value="on-failure" :label="tt('create.policyOnFailure')" />
-            <el-option value="no" :label="tt('create.policyNo')" />
-          </el-select>
-        </el-form-item>
-        <div class="check-grid">
-          <label class="check"><span class="check-main"><input v-model="form.forward8080" type="checkbox"> {{ tt("create.forward8080") }}</span></label>
-          <label class="check"><span class="check-main"><input v-model="form.forward8090" type="checkbox"> {{ tt("create.forward8090") }}</span></label>
-          <label class="check"><span class="check-main"><input v-model="form.mountNetdisk" type="checkbox"> {{ tt("create.mountNetdisk") }}</span></label>
-          <label class="check"><span class="check-main"><input v-model="form.mountShm" type="checkbox"> {{ tt("create.mountShm") }}</span></label>
+          <p v-if="s.me?.sharedDiskConfigured" class="hint" style="margin: 6px 0 0">{{ tt("create.sharedDiskAccessHint") }}</p>
         </div>
-        <!-- Offered once the caller's group actually has a shared-disk root; the
-             caller's own read-only/read-write access is their persistent
-             shared-disk setting, not chosen here. -->
-        <div v-if="s.me?.sharedDiskConfigured" class="shared-disk-section">
-          <label class="check"><span class="check-main"><input v-model="form.mountSharedDisk" type="checkbox"> {{ tt("create.mountSharedDisk") }}</span></label>
-          <p class="hint">{{ tt("create.sharedDiskAccessHint") }}</p>
-        </div>
-        <!-- Collapsible advanced block. Empty fields inherit the image defaults
-             (the backend treats them as "unset"). -->
+
         <el-collapse class="advanced-block">
           <el-collapse-item :title="tt('create.advanced')">
-            <el-input v-model="form.command" :placeholder="tt('create.commandPlaceholder')" class="adv-input" />
-            <el-input v-model="form.entrypoint" :placeholder="tt('create.entrypointPlaceholder')" class="adv-input" />
-            <el-input v-model="form.workingDir" :placeholder="tt('create.workingDirPlaceholder')" class="adv-input" />
-            <el-input v-model="form.hostname" :placeholder="tt('create.hostnamePlaceholder')" class="adv-input" />
+            <div class="form-row-2">
+              <el-input v-model="form.command" :placeholder="tt('create.commandPlaceholder')" class="adv-input" />
+              <el-input v-model="form.entrypoint" :placeholder="tt('create.entrypointPlaceholder')" class="adv-input" />
+            </div>
+            <div class="form-row-2">
+              <el-input v-model="form.workingDir" :placeholder="tt('create.workingDirPlaceholder')" class="adv-input" />
+              <el-input v-model="form.hostname" :placeholder="tt('create.hostnamePlaceholder')" class="adv-input" />
+            </div>
             <el-input v-model="form.runUser" :placeholder="tt('create.runUserPlaceholder')" class="adv-input" />
             <div class="advanced-row">
               <el-input v-model="form.cpuLimit" type="number" min="0" step="0.5" :placeholder="tt('create.cpuPlaceholder')" />
               <el-input v-model="form.memoryMb" type="number" min="0" :placeholder="tt('create.memoryPlaceholder')" />
               <el-input v-model="form.pidsLimit" type="number" min="0" :placeholder="tt('create.pidsPlaceholder')" />
             </div>
-            <!-- cap-add grants host-wide privileges (admins only); cap-drop only
-                 removes privileges and stays available to all users. -->
             <el-input v-if="isAdmin()" v-model="form.capAdd" :placeholder="tt('create.capAddPlaceholder')" class="adv-input" />
             <el-input v-model="form.capDrop" :placeholder="tt('create.capDropPlaceholder')" class="adv-input" />
             <el-input v-model="form.labels" type="textarea" :rows="2" :placeholder="tt('create.labelsPlaceholder')" />
@@ -104,7 +113,7 @@
         </li>
       </ol>
       <div v-if="progress.error" class="error-box">✗ {{ progress.error }}</div>
-      <pre ref="log" class="log-output create-log">{{ progress.logs }}</pre>
+      <pre ref="log" class="code-surface create-log">{{ progress.logs }}</pre>
     </template>
     <template #footer>
       <template v-if="!progress.active">
@@ -157,12 +166,10 @@ function blankForm() {
   };
 }
 
-// csvList splits a comma/whitespace-separated string into trimmed tokens.
 function csvList(raw) {
   return String(raw || "").split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
 }
 
-// kvLines parses "key=value" lines into an object, skipping invalid lines.
 function kvLines(raw) {
   const out = {};
   for (const line of String(raw || "").split("\n")) {
@@ -179,7 +186,9 @@ export default {
   name: "CreateDialog",
   props: {
     visible: { type: Boolean, default: false },
+    initialImage: { type: String, default: "" },
   },
+  emits: ["update:visible"],
   data() {
     return {
       s: store,
@@ -187,23 +196,16 @@ export default {
       progress: { active: false, steps: [], logs: "", error: "" },
       submitting: false,
       runSeq: 0,
-      // lastPayload backs the Retry button: resubmit the original request
-      // instead of wiping the form.
       lastPayload: null,
     };
   },
   computed: {
     images() { return store.images || []; },
-    // Only networks the server marked attachable: the user's own, group-shared
-    // grants, and "bridge" unless restricted. host/none can't be joined, so
-    // surfacing them here would only produce "attach failed" errors.
     attachableNetworks() { return (store.networks || []).filter((n) => n.attachable); },
     forwardNets() { return (store.networks || []).filter((n) => n.forward && n.attachable).map((n) => n.name); },
     gpuIndexes() {
       const count = Number(store.gpuCount || 0);
       if (count > 0) return Array.from({ length: count }, (_, i) => i);
-      // Unknown count (non-GPU host or probe still in flight): keep the legacy
-      // 0/1 fallback so users aren't blocked on a slow GPU probe.
       return [0, 1];
     },
     portPlaceholder() {
@@ -226,6 +228,10 @@ export default {
       if (v) {
         this.form = blankForm();
         this.progress = { active: false, steps: [], logs: "", error: "" };
+        if (this.initialImage) {
+          this.form.image = this.initialImage;
+          this.applyPreset(this.initialImage);
+        }
       }
     },
     "progress.logs"() {
@@ -268,22 +274,14 @@ export default {
         return (ai < 0 ? 99 : ai) - (bi < 0 ? 99 : bi);
       });
     },
-    // Fills the form from the selected image's admin-defined preset so the
-    // per-image conventions (ports, env, networks) apply automatically; the
-    // user can still override anything. Env placeholders are resolved through
-    // the server so {{random_password}}/{{sequence}} expand to fresh values.
     async applyPreset(imageName) {
       const img = this.images.find((i) => i.name === imageName);
-      // Switching to an image without a preset must also unwind the previous
-      // preset's pre-checked networks, or the create payload carries them over.
       if (!img || !img.preset) {
         this.form.networks = [];
         return;
       }
       const p = img.preset;
       if (p.gpus) this.form.gpus = p.gpus;
-      // Preset ports are container-side only; mudp auto-allocates the host
-      // port from the user's range.
       if (p.ports && p.ports.length) this.form.ports = p.ports.join("\n");
       if (p.restartPolicy) this.form.restartPolicy = p.restartPolicy;
       this.form.forward8080 = !!p.forward8080;
@@ -291,7 +289,6 @@ export default {
       if (p.mountNetdisk !== undefined) this.form.mountNetdisk = p.mountNetdisk;
       if (p.mountShm !== undefined) this.form.mountShm = p.mountShm;
       if (p.mountSharedDisk !== undefined) this.form.mountSharedDisk = p.mountSharedDisk;
-      // Default networks are pre-checked only where they survive the pool filter.
       const pool = this.networkPool;
       this.form.networks = (p.networks || []).filter((key) => !pool || pool.has(key));
       if (p.env && p.env.length) {
@@ -301,8 +298,6 @@ export default {
             method: "POST",
             body: JSON.stringify({ imageId: Number(img.id) }),
           });
-          // Bail if the user switched images while the request was in flight,
-          // so a slow response can't clobber a newer selection.
           if (resolved.env && this.form.image === imageName) {
             this.form.env = resolved.env.join("\n");
           }
@@ -336,13 +331,11 @@ export default {
         mountNetdisk: !!f.mountNetdisk,
         mountShm: !!f.mountShm,
         mountSharedDisk: !!f.mountSharedDisk,
-        // Advanced overrides (all optional; backend ignores empties/zeros).
         command: (f.command || "").trim(),
         entrypoint: (f.entrypoint || "").trim(),
         workingDir: (f.workingDir || "").trim(),
         hostname: (f.hostname || "").trim(),
         runUser: (f.runUser || "").trim(),
-        // CPU cores → nanocpus (1 core = 1e9). 0/empty means unlimited.
         nanoCpus: (() => {
           const cores = parseFloat(f.cpuLimit);
           return isFinite(cores) && cores > 0 ? Math.round(cores * 1e9) : 0;
@@ -385,7 +378,7 @@ export default {
             const stage = data.stage || "info";
             const message = data.message || "";
             this.progress.steps.forEach((s) => {
-              if (s.state === "active") s.state = stage === "done" ? "done" : "done";
+              if (s.state === "active") s.state = "done";
             });
             this.markStage(stage, message, stage === "done" ? "done" : "active");
             this.progress.logs += `[${stage}] ${message}\n`;
@@ -432,36 +425,18 @@ export default {
 </script>
 
 <style scoped>
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 6px; }
-/* Labels wrap to a second line instead of shrinking: a no-wrap flex row
-   squeezes the CJK hint spans to their min-content (one glyph per line) once
-   the name plus hints outgrow the grid cell. */
-.check { display: flex; align-items: flex-start; flex-wrap: wrap; gap: 6px; font-size: 13px; }
-.check.locked { opacity: 0.5; }
-/* Checkbox and its text are one unbreakable flex item: without this, a
-   wrapped row leaves the checkbox alone at the end of the previous line,
-   visually detached from its label. Hint spans stay outside and wrap. */
-.check-main { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
-.no-images-hint { width: 100%; margin-top: 2px; }
-.shared-disk-section { margin-top: 8px; }
+.form-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+@media (max-width: 640px) { .form-row-2 { grid-template-columns: 1fr; } }
+.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px 12px; width: 100%; }
+.option-well { background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-ctrl); padding: 12px 14px; margin-bottom: 12px; }
+.no-images-hint { width: 100%; margin-top: 4px; }
 .advanced-block { margin-top: 10px; border-top: 1px dashed var(--line); }
 .adv-input { margin-bottom: 8px; }
 .advanced-row { display: flex; gap: 8px; margin-bottom: 8px; }
-.steps { list-style: none; margin: 0 0 10px; padding: 0; }
+.steps { list-style: none; margin: 0 0 12px; padding: 0; }
 .step { display: flex; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 13px; }
 .step.done .step-icon { color: var(--ok); }
 .step.error .step-icon { color: var(--danger); }
 .step-msg { color: var(--muted); }
 .create-log { max-height: 220px; }
-.log-output {
-  background: #0f172a;
-  color: #cbd5e1;
-  border-radius: 8px;
-  padding: 10px;
-  font-size: 12px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0;
-}
 </style>

@@ -2,7 +2,7 @@
   <el-dialog
     :model-value="visible"
     class="terminal-dialog"
-    width="900px"
+    width="920px"
     top="4vh"
     append-to-body
     :close-on-click-modal="false"
@@ -12,7 +12,7 @@
   >
     <div class="term-head">
       <div class="term-title">
-        <h2>{{ tt("terminal.title") }}</h2>
+        <h2>{{ tt("terminal.title") }} · {{ title }}</h2>
         <div class="term-meta hint">{{ meta }}</div>
       </div>
       <div class="term-toolbar">
@@ -25,9 +25,18 @@
             </el-dropdown-item>
           </el-dropdown-menu></template>
         </el-dropdown>
+        <el-button-group size="small">
+          <el-button :disabled="fontSize <= 10" @click="changeFontSize(-1)">A-</el-button>
+          <el-button disabled>{{ fontSize }}px</el-button>
+          <el-button :disabled="fontSize >= 22" @click="changeFontSize(1)">A+</el-button>
+        </el-button-group>
+        <el-button size="small" title="Ctrl-C" @click="send('\x03')">Ctrl-C</el-button>
         <el-button size="small" :title="tt('terminal.clearTitle')" @click="send('\f')">{{ tt("terminal.clear") }}</el-button>
         <el-button size="small" :title="tt('terminal.copyTitle')" @click="copySelection">{{ tt("terminal.copy") }}</el-button>
         <el-button size="small" :title="tt('terminal.pasteTitle')" @click="paste">{{ tt("terminal.paste") }}</el-button>
+        <el-button v-if="conn === 'closed' || conn === 'error'" type="primary" size="small" icon="Refresh" @click="reconnect">
+          {{ tt("common.retry") }}
+        </el-button>
         <el-button size="small" @click="fullscreen = !fullscreen">{{ fullscreen ? tt("terminal.exitFullscreen") : tt("terminal.fullscreen") }}</el-button>
       </div>
     </div>
@@ -37,7 +46,7 @@
         <span class="dot" :class="connClass"></span>{{ connText }}
       </span>
       <span class="term-stat term-keys">{{ tt("terminal.keysHint") }}</span>
-      <span class="term-stat term-size">{{ sizeText }}</span>
+      <span class="term-stat term-size tabular">{{ sizeText }}</span>
     </div>
   </el-dialog>
 </template>
@@ -46,25 +55,21 @@
 import { ElMessage } from "element-plus";
 import { tt } from "@/i18n";
 
-// One-line snippets inserted into the prompt via the toolbar. Picked to be
-// safe, read-only, and useful when inspecting a container.
 const COMMON_COMMANDS = [
   { label: "ls", cmd: "ls -la" },
   { label: "pwd", cmd: "pwd" },
-  { label: "whoami", cmd: "whoami" },
-  { label: "uname", cmd: "uname -a" },
+  { label: "gpu", cmd: "nvidia-smi 2>/dev/null || echo 'no nvidia-smi'" },
+  { label: "python", cmd: "python3 --version && which python3" },
+  { label: "pip", cmd: "pip list --format=columns | head -n 30" },
   { label: "disk", cmd: "df -h" },
   { label: "mem", cmd: "free -h" },
   { label: "cpu", cmd: "nproc && cat /proc/loadavg" },
-  { label: "gpu", cmd: "nvidia-smi 2>/dev/null || echo 'no nvidia-smi'" },
   { label: "procs", cmd: "ps aux --sort=-%cpu | head -n 15" },
   { label: "ports", cmd: "ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null" },
   { label: "env", cmd: "env | sort" },
-  { label: "date", cmd: "date" },
+  { label: "uname", cmd: "uname -a" },
 ];
 
-// Balanced dark palette (One Dark inspired) with distinct, high-contrast ANSI
-// colours so ls/git/gcc/diff output reads well.
 const TERM_THEME = {
   background: "#1a1b26",
   foreground: "#a9b1d6",
@@ -102,6 +107,7 @@ export default {
       meta: tt("terminal.loadingMeta"),
       conn: "opening",
       sizeText: "",
+      fontSize: Number(localStorage.getItem("mudp_term_font") || 14),
       fullscreen: false,
       term: null,
       ws: null,
@@ -123,8 +129,6 @@ export default {
       this.$nextTick(() => this.refit());
     },
   },
-  // Leaving the page with the terminal open unmounts it without a close: the
-  // socket, xterm instance and window listener must still be released.
   beforeUnmount() {
     this.stop();
   },
@@ -134,17 +138,28 @@ export default {
       this.$emit("update:visible", v);
       if (!v) this.stop();
     },
-    // Fetch container metadata for the header (best-effort; never blocks the PTY).
+    changeFontSize(delta) {
+      this.fontSize = Math.min(22, Math.max(10, this.fontSize + delta));
+      localStorage.setItem("mudp_term_font", String(this.fontSize));
+      if (this.term) {
+        this.term.options.fontSize = this.fontSize;
+        this.refit();
+      }
+    },
+    reconnect() {
+      this.stop();
+      this.$nextTick(() => this.start());
+    },
     async fetchMeta() {
       try {
         const i = await fetch("/api/containers/inspect?id=" + encodeURIComponent(this.id), { credentials: "same-origin" }).then((r) => r.json());
         const parts = [];
-        if (i.imageName || i.image) parts.push(`📦 ${i.imageName || i.image}`);
-        if (i.gpu && i.gpu !== "none") parts.push(`🎴 GPU ${i.gpu}`);
+        if (i.imageName || i.image) parts.push(i.imageName || i.image);
+        if (i.gpu && i.gpu !== "none") parts.push(`GPU ${i.gpu}`);
         parts.push(`state: ${i.state}`);
         this.meta = parts.join("  ·  ");
       } catch {
-        // Header stays at "Loading…"; the PTY itself is unaffected.
+        // Header stays at loading text; PTY unaffected.
       }
     },
     start() {
@@ -158,7 +173,7 @@ export default {
       }
       const term = new window.Terminal({
         cursorBlink: true,
-        fontSize: 14,
+        fontSize: this.fontSize,
         lineHeight: 1.25,
         fontFamily: "'Cascadia Code', 'Fira Code', 'SFMono-Regular', Consolas, 'Liberation Mono', monospace",
         scrollback: 10000,
@@ -182,8 +197,6 @@ export default {
       ws.binaryType = "arraybuffer";
       ws.onopen = () => {
         this.conn = "ok";
-        // The terminal may have been refitted between URL construction and the
-        // WebSocket opening, so push the current dimensions to the server pty.
         this.sendResize();
       };
       ws.onmessage = (ev) => {
@@ -195,7 +208,6 @@ export default {
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: "stdin", data }));
       });
 
-      // Keep the server-side pty in sync with the rendered terminal size.
       const sendResize = this.sendResize.bind(this);
       term.onResize(() => {
         this.updateSize();
@@ -210,7 +222,6 @@ export default {
         this.ro = new ResizeObserver(onResize);
         this.ro.observe(this.$refs.box);
       }
-      // Re-fit once the dialog's flex layout has settled, then focus.
       requestAnimationFrame(() => {
         try { fitAddon.fit(); } catch { /* ignore */ }
         setTimeout(() => { try { term.focus(); } catch { /* ignore */ } }, 30);
@@ -235,7 +246,6 @@ export default {
       try { this.term && this.term.focus(); } catch { /* ignore */ }
     },
     runCommand(cmd) {
-      // Run the command immediately (append a newline so the shell executes it).
       this.send(cmd + "\r");
     },
     async copySelection() {
@@ -279,7 +289,7 @@ export default {
 <style scoped>
 .term-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; flex-wrap: wrap; }
 .term-title h2 { margin: 0; font-size: 15px; }
-.term-toolbar { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
+.term-toolbar { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
 .cmd-label { color: var(--muted); margin-left: 8px; }
 .term-box {
   background: #1a1b26;

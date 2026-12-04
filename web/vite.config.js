@@ -16,6 +16,9 @@ for (const p of ["/api", "/lib", "/share.js"]) {
 }
 
 export default defineConfig({
+  css: {
+    postcss: { plugins: [] },
+  },
   plugins: [
     vue(),
     // Element Plus components (and their styles, plus the v-loading-style

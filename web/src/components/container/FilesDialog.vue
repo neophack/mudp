@@ -1,9 +1,6 @@
 <template>
-  <!-- Dual-pane file explorer: container filesystem (left) ↔ user netdisk
-       (right). Copies selected files/folders in either direction. Works on
-       stopped containers because listing/download/upload use the Docker
-       archive API (container writable layer), not exec. -->
-  <el-dialog :model-value="visible" :title="tt('files.title', { name: title })" width="960px" top="4vh" append-to-body @update:model-value="onVisible">
+  <!-- Dual-pane file explorer: container filesystem (left) ↔ user netdisk (right). -->
+  <el-dialog :model-value="visible" :title="tt('files.title', { name: title })" width="980px" top="4vh" append-to-body @update:model-value="onVisible">
     <div class="files-toolbar">
       <el-button type="primary" size="small" :title="tt('files.copyToNetdiskTitle')" :disabled="busy" @click="copy('to-netdisk')">{{ tt("files.copyToNetdisk") }}</el-button>
       <el-button type="primary" size="small" :title="tt('files.copyToContainerTitle')" :disabled="busy" @click="copy('to-container')">{{ tt("files.copyToContainer") }}</el-button>
@@ -13,54 +10,83 @@
       <section class="files-pane">
         <div class="pane-head">
           <h3>{{ tt("files.container") }}</h3>
-          <code class="mono pane-path">{{ container.path }}</code>
+          <div class="pane-crumbs mono">
+            <button type="button" class="crumb-btn" @click="openDir('container', '/')">/</button>
+            <template v-for="(seg, idx) in containerCrumbs" :key="idx">
+              <button type="button" class="crumb-btn" @click="openDir('container', seg.path)">{{ seg.name }}</button>
+              <span v-if="idx < containerCrumbs.length - 1" class="crumb-sep">/</span>
+            </template>
+          </div>
           <el-button size="small" @click="goUp('container')">{{ tt("files.up") }}</el-button>
+          <el-button size="small" icon="Refresh" :loading="container.loading" @click="loadContainer" />
         </div>
-        <el-table :data="sorted(container.items)" size="small" height="380" :empty-text="tt('files.emptyFolder')" @selection-change="(rows) => onSel('container', rows)">
+        <div class="pane-search">
+          <el-input v-model="container.filter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable />
+        </div>
+        <el-table v-loading="container.loading" :data="filteredContainer" size="small" height="360" :empty-text="tt('files.emptyFolder')" @selection-change="(rows) => onSel('container', rows)">
           <el-table-column type="selection" width="36" />
           <el-table-column :label="tt('common.name')">
             <template #default="{ row }">
-              <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="openDir('container', row.path)">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</el-button>
-              <span v-else class="ellipsis" :title="row.name">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</span>
+              <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="openDir('container', row.path)">
+                <el-icon class="file-icon folder"><FolderOpened /></el-icon>{{ row.name }}
+              </el-button>
+              <span v-else class="file-row-text ellipsis" :title="row.name">
+                <el-icon class="file-icon"><Document /></el-icon>{{ row.name }}
+              </span>
             </template>
           </el-table-column>
-          <el-table-column :label="tt('common.size')" width="90">
+          <el-table-column :label="tt('common.size')" width="88">
             <template #default="{ row }">{{ row.dir ? "—" : fmtBytes(row.size) }}</template>
           </el-table-column>
-          <el-table-column :label="tt('files.colMode')" width="100">
+          <el-table-column :label="tt('files.colMode')" width="96">
             <template #default="{ row }"><span class="mono">{{ row.mode || "—" }}</span></template>
           </el-table-column>
-          <el-table-column :label="tt('files.colModified')" width="150">
+          <el-table-column :label="tt('files.colModified')" width="144">
             <template #default="{ row }">{{ fmtTime(row.modTime) }}</template>
           </el-table-column>
-          <el-table-column width="50">
+          <el-table-column width="46">
             <template #default="{ row }">
               <el-button link icon="Download" :title="tt('netdisk.download')" @click="downloadFile(row.path)" />
             </template>
           </el-table-column>
         </el-table>
       </section>
+
       <section class="files-pane">
         <div class="pane-head">
           <h3>{{ tt("files.netdisk") }}</h3>
-          <code class="mono pane-path">/{{ netdisk.path }}</code>
+          <div class="pane-crumbs mono">
+            <button type="button" class="crumb-btn" @click="openDir('netdisk', '')">/</button>
+            <template v-for="(seg, idx) in netdiskCrumbs" :key="idx">
+              <button type="button" class="crumb-btn" @click="openDir('netdisk', seg.path)">{{ seg.name }}</button>
+              <span v-if="idx < netdiskCrumbs.length - 1" class="crumb-sep">/</span>
+            </template>
+          </div>
           <el-button size="small" @click="goUp('netdisk')">{{ tt("files.up") }}</el-button>
+          <el-button size="small" icon="Refresh" :loading="netdisk.loading" @click="loadNetdisk" />
         </div>
-        <el-table :data="sorted(netdisk.items)" size="small" height="380" :empty-text="tt('files.emptyFolder')" @selection-change="(rows) => onSel('netdisk', rows)">
+        <div class="pane-search">
+          <el-input v-model="netdisk.filter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable />
+        </div>
+        <el-table v-loading="netdisk.loading" :data="filteredNetdisk" size="small" height="360" :empty-text="tt('files.emptyFolder')" @selection-change="(rows) => onSel('netdisk', rows)">
           <el-table-column type="selection" width="36" />
           <el-table-column :label="tt('common.name')">
             <template #default="{ row }">
-              <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="openDir('netdisk', row.path)">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</el-button>
-              <span v-else class="ellipsis" :title="row.name">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</span>
+              <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="openDir('netdisk', row.path)">
+                <el-icon class="file-icon folder"><FolderOpened /></el-icon>{{ row.name }}
+              </el-button>
+              <span v-else class="file-row-text ellipsis" :title="row.name">
+                <el-icon class="file-icon"><Document /></el-icon>{{ row.name }}
+              </span>
             </template>
           </el-table-column>
-          <el-table-column :label="tt('common.size')" width="90">
+          <el-table-column :label="tt('common.size')" width="88">
             <template #default="{ row }">{{ row.dir ? "—" : fmtBytes(row.size) }}</template>
           </el-table-column>
-          <el-table-column :label="tt('files.colMode')" width="100">
+          <el-table-column :label="tt('files.colMode')" width="96">
             <template #default="{ row }"><span class="mono">{{ row.mode || "—" }}</span></template>
           </el-table-column>
-          <el-table-column :label="tt('files.colModified')" width="150">
+          <el-table-column :label="tt('files.colModified')" width="144">
             <template #default="{ row }">{{ fmtTime(row.modTime) }}</template>
           </el-table-column>
         </el-table>
@@ -83,19 +109,35 @@ export default {
   },
   data() {
     return {
-      container: { path: "/", items: [], selected: [] },
-      netdisk: { path: "", items: [], selected: [] },
+      container: { path: "/", items: [], selected: [], filter: "", loading: false },
+      netdisk: { path: "", items: [], selected: [], filter: "", loading: false },
       status: "",
       busy: false,
       containerSeq: 0,
       netdiskSeq: 0,
     };
   },
+  computed: {
+    containerCrumbs() {
+      const parts = (this.container.path || "/").split("/").filter(Boolean);
+      return parts.map((name, i) => ({ name, path: "/" + parts.slice(0, i + 1).join("/") }));
+    },
+    netdiskCrumbs() {
+      const parts = (this.netdisk.path || "").split("/").filter(Boolean);
+      return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join("/") }));
+    },
+    filteredContainer() {
+      return this.filterSort(this.container.items, this.container.filter);
+    },
+    filteredNetdisk() {
+      return this.filterSort(this.netdisk.items, this.netdisk.filter);
+    },
+  },
   watch: {
     visible(v) {
       if (v) {
-        this.container = { path: "/", items: [], selected: [] };
-        this.netdisk = { path: "", items: [], selected: [] };
+        this.container = { path: "/", items: [], selected: [], filter: "", loading: false };
+        this.netdisk = { path: "", items: [], selected: [], filter: "", loading: false };
         this.status = "";
         this.loadContainer();
         this.loadNetdisk();
@@ -107,10 +149,10 @@ export default {
     onVisible(v) {
       this.$emit("update:visible", v);
     },
-    sorted(items) {
-      return (items || []).slice().sort((a, b) =>
-        a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1
-      );
+    filterSort(items, q) {
+      const needle = (q || "").trim().toLowerCase();
+      const list = (items || []).filter((r) => !needle || (r.name || "").toLowerCase().includes(needle));
+      return list.slice().sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
     },
     onSel(side, rows) {
       this[side].selected = rows.map((r) => r.path);
@@ -118,9 +160,11 @@ export default {
     openDir(side, path) {
       if (side === "container") {
         this.container.path = path;
+        this.container.filter = "";
         this.loadContainer();
       } else {
         this.netdisk.path = path;
+        this.netdisk.filter = "";
         this.loadNetdisk();
       }
     },
@@ -138,6 +182,7 @@ export default {
     },
     async loadContainer() {
       const seq = ++this.containerSeq;
+      this.container.loading = true;
       try {
         const res = await api(`/api/containers/files/list?id=${encodeURIComponent(this.id)}&path=${encodeURIComponent(this.container.path)}`);
         if (seq !== this.containerSeq) return;
@@ -148,10 +193,13 @@ export default {
         if (seq !== this.containerSeq) return;
         this.container.items = [];
         this.status = err.message;
+      } finally {
+        if (seq === this.containerSeq) this.container.loading = false;
       }
     },
     async loadNetdisk() {
       const seq = ++this.netdiskSeq;
+      this.netdisk.loading = true;
       try {
         const res = await api(`/api/netdisk?path=${encodeURIComponent(this.netdisk.path)}`);
         if (seq !== this.netdiskSeq) return;
@@ -162,6 +210,8 @@ export default {
         if (seq !== this.netdiskSeq) return;
         this.netdisk.items = [];
         this.status = err.message;
+      } finally {
+        if (seq === this.netdiskSeq) this.netdisk.loading = false;
       }
     },
     downloadFile(path) {
@@ -215,11 +265,18 @@ export default {
 <style scoped>
 .files-toolbar { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .files-panes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
-.pane-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
-.pane-head h3 { margin: 0; font-size: 13.5px; }
-.pane-path { font-size: 12px; color: var(--muted); flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-head { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+.pane-head h3 { margin: 0; font-size: 13.5px; flex-shrink: 0; }
+.pane-crumbs { flex: 1; min-width: 0; display: flex; align-items: center; gap: 2px; overflow-x: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.crumb-btn { background: none; border: none; padding: 1px 4px; border-radius: 4px; color: var(--muted); cursor: pointer; font: inherit; }
+.crumb-btn:hover { background: var(--hover); color: var(--brand); }
+.crumb-sep { opacity: 0.5; }
+.pane-search { margin-bottom: 6px; }
 .file-name { padding: 0; max-width: 100%; }
-.file-name :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name :deep(span) { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-row-text { display: inline-flex; align-items: center; max-width: 100%; }
+.file-icon { margin-right: 6px; color: var(--muted); flex-shrink: 0; }
+.file-icon.folder { color: var(--brand); }
 @media (max-width: 900px) {
   .files-panes { grid-template-columns: minmax(0, 1fr); }
 }

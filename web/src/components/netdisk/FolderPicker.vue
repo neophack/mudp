@@ -1,8 +1,5 @@
 <template>
-  <!-- Copy/move destination picker across the three disks. The shared disk has
-       no same-disk copy/move of its own, so it is never offered as a target
-       when it is also the source. -->
-  <el-dialog :model-value="visible" :title="tt('netdisk.pickTitle', { action, n: paths.length })" width="720px" top="5vh" append-to-body @update:model-value="$emit('update:visible', $event)">
+  <el-dialog :model-value="visible" :title="tt('netdisk.pickTitle', { action, n: paths.length })" width="740px" top="5vh" append-to-body @update:model-value="$emit('update:visible', $event)">
     <p class="hint">{{ tt("netdisk.pickHint", { disk: diskLabel.toLowerCase() }) }}</p>
     <div class="picker-layout">
       <aside class="picker-tree">
@@ -13,24 +10,34 @@
       <section class="picker-main">
         <div class="picker-toolbar">
           <el-button size="small" :disabled="upDisabled" @click="goUp">{{ tt("netdisk.pickUp") }}</el-button>
-          <div class="picker-path mono">/{{ path }}</div>
+          <div class="picker-crumbs mono">
+            <button type="button" class="crumb-btn" :disabled="targetDisk === 'shareddisk' && !isAdminUser()" @click="open('')">/</button>
+            <template v-for="(seg, idx) in crumbs" :key="idx">
+              <button type="button" class="crumb-btn" @click="open(seg.path)">{{ seg.name }}</button>
+              <span v-if="idx < crumbs.length - 1" class="crumb-sep">/</span>
+            </template>
+          </div>
+          <el-button size="small" icon="Refresh" :loading="loading" @click="load(path)" />
           <el-button size="small" @click="mkdir">{{ tt("netdisk.pickNewFolder") }}</el-button>
+        </div>
+        <div class="picker-search">
+          <el-input v-model="filter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable />
         </div>
         <div class="picker-list">
           <div v-if="loading" class="picker-empty">{{ tt("netdisk.pickLoading") }}</div>
           <div v-else-if="error" class="picker-empty">{{ error }}</div>
           <template v-else>
             <div
-              v-for="f in folders"
+              v-for="f in filteredFolders"
               :key="f.path"
               class="picker-row"
               :class="{ disabled: move && paths.includes(f.path) }"
               @click="!(move && paths.includes(f.path)) && open(f.path)"
             >
-              <span class="picker-folder-icon">📁</span>
+              <el-icon class="picker-folder-icon"><FolderOpened /></el-icon>
               <span class="picker-folder-name" :title="f.name">{{ f.name }}</span>
             </div>
-            <div v-if="!folders.length" class="picker-empty">{{ tt("netdisk.pickNoSubfolders") }}</div>
+            <div v-if="!filteredFolders.length" class="picker-empty">{{ tt("netdisk.pickNoSubfolders") }}</div>
           </template>
         </div>
       </section>
@@ -61,13 +68,11 @@ export default {
     return {
       path: "",
       folders: [],
+      filter: "",
       targetDisk: "netdisk",
       loading: false,
       error: "",
       confirming: false,
-      // loadSeq drops out-of-order list responses: a slow reply for a folder
-      // the user has already navigated away from must not replace the newer
-      // directory's listing.
       loadSeq: 0,
       sharedDiskResolved: false,
       sharedDiskOwnFolder: "",
@@ -76,6 +81,15 @@ export default {
   computed: {
     action() {
       return this.move ? tt("netdisk.move") : tt("netdisk.copy");
+    },
+    crumbs() {
+      const parts = (this.path || "").split("/").filter(Boolean);
+      return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join("/") }));
+    },
+    filteredFolders() {
+      const q = (this.filter || "").trim().toLowerCase();
+      if (!q) return this.folders;
+      return this.folders.filter((f) => (f.name || "").toLowerCase().includes(q));
     },
     diskLabel() {
       return this.targetDisk === "backup" ? tt("netdisk.backupDisk")
@@ -88,17 +102,14 @@ export default {
     sharedDiskConfigured() {
       return !!store.me?.sharedDiskConfigured;
     },
-    // On the shared disk a regular user is fenced inside their own subfolder:
-    // "Up" is disabled once at its root. An admin may roam the whole pool.
     upDisabled() {
       if (this.targetDisk === "shareddisk" && !this.isAdminUser()) {
         return this.path === this.sharedDiskOwnFolder;
       }
       return !this.path;
     },
-    // Moving items onto their current location is a no-op; block it.
     alreadyHere() {
-      if (!this.move) return false;
+      if (!this.move || this.targetDisk !== this.sourceDisk) return false;
       return this.paths.every((p) => (p || "").split("/").filter(Boolean).slice(0, -1).join("/") === this.path);
     },
     hint() {
@@ -108,10 +119,9 @@ export default {
   watch: {
     visible(v) {
       if (v) {
-        // The shared disk has no same-disk copy/move of its own — when copying
-        // or moving out of it, default the destination to the netdisk.
         this.targetDisk = this.sourceDisk === "shareddisk" ? "netdisk" : this.sourceDisk;
         this.path = this.targetDisk === this.sourceDisk ? (store.netdisk?.path || "") : "";
+        this.filter = "";
         this.sharedDiskResolved = false;
         this.sharedDiskOwnFolder = "";
         this.confirming = false;
@@ -128,13 +138,13 @@ export default {
       if (disk === this.targetDisk) return;
       this.targetDisk = disk;
       this.path = "";
-      // Re-entering the shared disk re-anchors at the caller's own folder root
-      // rather than resuming at whatever pool path was left behind.
+      this.filter = "";
       this.sharedDiskResolved = false;
       this.sharedDiskOwnFolder = "";
       this.load("");
     },
     open(path) {
+      this.filter = "";
       this.load(path);
     },
     goUp() {
@@ -142,10 +152,6 @@ export default {
       parts.pop();
       this.load(parts.join("/"));
     },
-    // First entry into the shared disk as a destination: resolve the caller's
-    // own folder once (the starting point they may write into). A regular user
-    // is fenced inside it — they only ever see that folder and descendants; an
-    // admin starts at the pool root.
     async loadPickerSharedDiskTarget() {
       this.loading = true;
       this.error = "";
@@ -184,7 +190,7 @@ export default {
             ? `/api/shareddisk?path=${encodeURIComponent(path)}`
             : `/api/netdisk?path=${encodeURIComponent(path)}`;
         const data = await api(url);
-        if (seq !== this.loadSeq) return; // a newer navigation superseded us
+        if (seq !== this.loadSeq) return;
         this.folders = (data.items || []).filter((f) => f.dir);
       } catch (err) {
         if (seq !== this.loadSeq) return;
@@ -235,19 +241,23 @@ export default {
   cursor: pointer;
   font-size: 13px;
   text-align: left;
+  color: var(--ink);
 }
 .picker-tree-item.active { border-color: var(--brand); color: var(--brand); background: var(--brand-tint); }
 .picker-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.picker-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
-.picker-path { flex: 1; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.picker-list { border: 1px solid var(--line); border-radius: 8px; flex: 1; overflow-y: auto; max-height: 320px; padding: 6px; }
+.picker-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; flex-wrap: wrap; }
+.picker-crumbs { flex: 1; min-width: 100px; display: flex; align-items: center; gap: 2px; overflow-x: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.crumb-btn { background: none; border: none; padding: 1px 4px; border-radius: 4px; color: var(--muted); cursor: pointer; font: inherit; }
+.crumb-btn:hover { background: var(--hover); color: var(--brand); }
+.crumb-sep { opacity: 0.5; }
+.picker-search { margin-bottom: 6px; }
+.picker-list { border: 1px solid var(--line); border-radius: 8px; flex: 1; overflow-y: auto; max-height: 300px; padding: 6px; }
 .picker-row { display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
 .picker-row:hover { background: var(--hover); }
 .picker-row.disabled { opacity: 0.45; cursor: not-allowed; }
+.picker-folder-icon { color: var(--brand); flex-shrink: 0; }
 .picker-folder-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .picker-empty { color: var(--muted); text-align: center; padding: 24px 0; font-size: 12.5px; }
-/* Phones: the disk rail stacks above the folder list as a horizontal row so
-   the list keeps the full dialog width. */
 @media (max-width: 640px) {
   .picker-layout { flex-direction: column; min-height: 0; }
   .picker-tree { width: auto; flex-direction: row; flex-wrap: wrap; }

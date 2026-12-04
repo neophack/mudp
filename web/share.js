@@ -14,6 +14,7 @@ import { fileIconSvg } from "/lib/fileicon.js";
 const state = {
   token: "",
   path: "",
+  search: "",
   items: [],
   selected: new Set(),
   share: null,
@@ -227,13 +228,15 @@ function renderBreadcrumb(path) {
 }
 
 function renderItems() {
-  if (!state.items.length) {
+  const q = (state.search || "").trim().toLowerCase();
+  const list = q ? state.items.filter((f) => String(f.name || "").toLowerCase().includes(q)) : state.items;
+  if (!list.length) {
     $("#shareBody").innerHTML = "";
     $("#shareEmpty").hidden = false;
     return;
   }
   $("#shareEmpty").hidden = true;
-  const rows = state.items.map((f) => {
+  const rows = list.map((f) => {
     const checked = state.selected.has(f.path) ? "checked" : "";
     const kind = !f.dir ? previewKind(f.name) : null;
     const nameCell = f.dir
@@ -445,6 +448,14 @@ async function init() {
 }
 
 function bindEvents() {
+  const searchEl = $("#shareSearch");
+  if (searchEl) {
+    searchEl.oninput = (e) => {
+      state.search = e.target.value || "";
+      renderItems();
+    };
+  }
+
   $("#selectAll").onchange = (e) => {
     state.items.forEach((f) => {
       if (e.target.checked) state.selected.add(f.path);

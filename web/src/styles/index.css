@@ -1,35 +1,37 @@
-/* MUDP console global styles: shell layout, shared primitives, and Element
-   theme adjustments. Three theme packs ship, selected via <html data-pack>:
-   daylight (macOS-frosted default), graphite (neutral Linear-style), ocean
-   (enterprise navy sidebar). Appearance (data-theme light/dark) is orthogonal
-   and every pack defines both. Pack blocks live at the end of the token
-   section; everything else derives from the variables below. */
+/* MUDP console global design system: layered surfaces, typography scale,
+   semantic status tokens, shell layout, and Element Plus theme integration.
+   Supports three theme packs (daylight, graphite, ocean) × two appearances
+   (light, dark). */
 
-/* YUV/RAW frame viewer chrome (lib/yuv.js + lib/raw.js render it inside the
-   netdisk viewer dialog; it ships its own scoped dark palette so it looks the
-   same in every theme pack and on the public share page). */
 @import "../../lib/raster.css";
-/* Video player (lib/videoplayer.js): control bar below the frame, not over it. */
 @import "../../lib/videoplayer.css";
 
 :root {
-  /* Accent base color — the single value every pack overrides; the whole
-     tint/tint-line/dark ladder and Element's primary scale derive from it
-     with color-mix. */
+  /* Brand & semantic palette */
   --brand: #3370ff;
-  --brand-dark: color-mix(in srgb, var(--brand) 84%, #10131f);
-  --ink: #1d1d1f;
-  --muted: #6e6e73;
-  --line: #e5e5ea;
-  --bg: #f5f5f7;
+  --brand-dark: color-mix(in srgb, var(--brand) 82%, #0c1222);
+  --ink: #111827;
+  --muted: #6b7280;
+  --line: #e5e7eb;
+  --bg: #f6f7f9;
   --card: #ffffff;
-  --sidebar: rgba(246, 246, 248, 0.82);
-  --hover: rgba(0, 0, 0, 0.05);
-  --fill: rgba(120, 120, 128, 0.12);
-  --table-head: rgba(120, 120, 128, 0.05);
-  --brand-tint: color-mix(in srgb, var(--brand) 10%, #fff);
-  --brand-tint-line: color-mix(in srgb, var(--brand) 26%, #fff);
-  --warn-bg: #fff8e6;
+  --surface-subtle: #f1f3f6;
+  --sidebar: rgba(250, 250, 252, 0.88);
+  --hover: rgba(15, 23, 42, 0.045);
+  --fill: rgba(100, 116, 139, 0.1);
+  --table-head: rgba(248, 250, 252, 0.9);
+  --brand-tint: color-mix(in srgb, var(--brand) 9%, #fff);
+  --brand-tint-line: color-mix(in srgb, var(--brand) 28%, #fff);
+
+  /* Code & log surface tokens (theme-aware) */
+  --code-bg: #f8fafc;
+  --code-head: #f1f5f9;
+  --code-border: #e2e8f0;
+  --code-ink: #0f172a;
+  --code-muted: #64748b;
+
+  /* Semantic status tokens */
+  --warn-bg: #fffbeb;
   --warn-line: #fde68a;
   --warn-strong: #92400e;
   --danger-line: #fecaca;
@@ -38,64 +40,65 @@
   --ok: #10b981;
   --warn: #f59e0b;
   --danger: #ef4444;
-  --card-shadow: none;
-  /* Structure tokens each pack may retune: corner radii, card padding, the
-     dark mixing base for Element's primary ladder, and the sidebar/header
-     color set (ocean swaps the sidebar to solid navy with its own ink). */
+
+  /* Elevation & geometry */
+  --card-shadow: 0 1px 2px rgba(15, 23, 42, 0.04), 0 4px 14px rgba(15, 23, 42, 0.025);
+  --card-hover-shadow: 0 4px 12px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
   --radius-card: 12px;
   --radius-ctrl: 8px;
   --radius-sm: 6px;
-  --card-pad: 16px 18px;
-  /* Page rhythm: the one spacing between sibling blocks — cards in a .stack,
-     tiles in a .tile-row, columns in a page grid. Phones tighten it. */
+  --card-pad: 18px 20px;
   --gap: 16px;
-  --mix-dark: #1e1e20;
+  --mix-dark: #14171f;
+
+  /* Sidebar & header tokens */
   --sidebar-ink: var(--ink);
   --sidebar-muted: var(--muted);
   --sidebar-hover: var(--hover);
   --sidebar-line: var(--line);
-  --header-bg: var(--sidebar);
-  /* Motion tokens: short, decisive timings read as "fast and precise".
-     Only transform/opacity/color ever animate — never layout properties. */
+  --header-bg: rgba(255, 255, 255, 0.82);
+
+  /* Motion */
   --dur-1: 0.1s;
   --dur-2: 0.16s;
   --dur-3: 0.22s;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-inout: cubic-bezier(0.4, 0, 0.2, 1);
-  /* Springy overshoot for entrances (dialogs, poppers, swatches) — the same
-     easeOutBack curve motion sites use for playful-but-quick reveals. */
   --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
   color-scheme: light;
 }
 
-/* Dark theme mirrors macOS dark-mode system colors. Applied by toggling
-   data-theme="dark" (plus Element Plus's own `dark` class) on <html>. */
 html[data-theme="dark"] {
-  --ink: #f5f5f7;
-  --muted: #98989d;
-  --line: #3a3a3c;
-  --bg: #1e1e20;
-  --card: #28282a;
-  --sidebar: rgba(40, 40, 42, 0.82);
-  --hover: rgba(255, 255, 255, 0.08);
-  --fill: rgba(120, 120, 128, 0.24);
-  --table-head: rgba(120, 120, 128, 0.14);
-  --brand-tint: color-mix(in srgb, var(--brand) 22%, transparent);
-  --brand-tint-line: color-mix(in srgb, var(--brand) 40%, transparent);
-  --warn-bg: rgba(245, 158, 11, 0.14);
-  --warn-line: rgba(245, 158, 11, 0.35);
+  --ink: #f3f4f6;
+  --muted: #9ca3af;
+  --line: #272b36;
+  --bg: #0f1117;
+  --card: #161922;
+  --surface-subtle: #1e222d;
+  --sidebar: rgba(20, 23, 31, 0.88);
+  --hover: rgba(255, 255, 255, 0.065);
+  --fill: rgba(148, 163, 184, 0.16);
+  --table-head: rgba(28, 32, 43, 0.9);
+  --brand-tint: color-mix(in srgb, var(--brand) 20%, transparent);
+  --brand-tint-line: color-mix(in srgb, var(--brand) 42%, transparent);
+  --code-bg: #0c0e14;
+  --code-head: #131620;
+  --code-border: #252a37;
+  --code-ink: #e2e8f0;
+  --code-muted: #94a3b8;
+  --warn-bg: rgba(245, 158, 11, 0.13);
+  --warn-line: rgba(245, 158, 11, 0.32);
   --warn-strong: #fbbf24;
-  --danger-line: rgba(239, 68, 68, 0.35);
+  --danger-line: rgba(239, 68, 68, 0.32);
   --danger-bg: rgba(239, 68, 68, 0.12);
   --danger-text: #f87171;
-  --card-shadow: none;
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.28), 0 4px 16px rgba(0, 0, 0, 0.18);
+  --card-hover-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --header-bg: rgba(22, 25, 34, 0.82);
   color-scheme: dark;
 }
 
-/* Element Plus theme: brand blue propagates to every component through its
-   CSS variable system, and the compact type scale keeps dense admin tables
-   readable without per-component overrides. The selector list matches EP's
-   own dark-mode specificity so light/dark tokens always win. */
+/* Element Plus CSS variables */
 :root, html.dark {
   --el-color-primary: var(--brand);
   --el-color-primary-light-3: color-mix(in srgb, var(--brand) 70%, #fff);
@@ -105,7 +108,7 @@ html[data-theme="dark"] {
   --el-color-primary-light-9: color-mix(in srgb, var(--brand) 10%, #fff);
   --el-color-primary-dark-2: var(--brand-dark);
   --el-border-radius-base: var(--radius-ctrl);
-  --el-font-size-base: 13px;
+  --el-font-size-base: 13.5px;
   --el-bg-color: var(--card);
   --el-bg-color-page: var(--bg);
   --el-bg-color-overlay: var(--card);
@@ -121,17 +124,14 @@ html[data-theme="dark"] {
   --el-fill-color: var(--fill);
   --el-fill-color-light: var(--hover);
   --el-fill-color-lighter: var(--hover);
-  --el-mask-color: rgba(0, 0, 0, 0.4);
-  /* Flat + fast: dialogs, drawers, popovers and toasts snap in over 0.16s
-     instead of Element's 0.3s default; one radius everywhere. */
+  --el-mask-color: rgba(2, 6, 23, 0.48);
   --el-transition-duration: var(--dur-2);
   --el-transition-duration-fast: var(--dur-1);
   --el-border-radius-small: var(--radius-sm);
   --el-border-radius-round: 999px;
   --el-animation-duration: var(--dur-2);
 }
-/* Element hardcodes some durations in component classes; clamp the overlays
-   that users interact with most so nothing lingers on screen. */
+
 .el-overlay,
 .el-dialog,
 .el-message-box,
@@ -143,7 +143,7 @@ html[data-theme="dark"] {
   animation-duration: var(--dur-2) !important;
   transition-duration: var(--dur-2) !important;
 }
-.el-message { animation-duration: var(--dur-2) !important; }
+
 html[data-theme="dark"] {
   --el-color-primary-light-3: color-mix(in srgb, var(--brand) 70%, var(--mix-dark));
   --el-color-primary-light-5: color-mix(in srgb, var(--brand) 52%, var(--mix-dark));
@@ -155,108 +155,107 @@ html[data-theme="dark"] {
 
 /* ---------- Theme packs ---------- */
 
-/* Graphite — Linear/SaaS styling: neutral zinc grays, a restrained indigo
-   accent, tighter corners, whisper-quiet fills. Flat in both modes; the dark
-   mode sits near-black for an engineering-console feel. */
 html[data-pack="graphite"] {
   --brand: #5e6ad2;
   --ink: #18181b;
   --muted: #71717a;
   --line: #e4e4e7;
-  --bg: #fafafa;
+  --bg: #f8f8fa;
   --card: #ffffff;
-  --sidebar: #fbfbfc;
+  --surface-subtle: #f4f4f5;
+  --sidebar: #fafafa;
+  --header-bg: rgba(255, 255, 255, 0.85);
   --hover: rgba(0, 0, 0, 0.04);
   --fill: rgba(24, 24, 27, 0.06);
-  --table-head: rgba(24, 24, 27, 0.03);
-  --radius-card: 8px;
-  --radius-ctrl: 6px;
-  --radius-sm: 4px;
+  --table-head: rgba(244, 244, 245, 0.85);
+  --radius-card: 10px;
+  --radius-ctrl: 7px;
+  --radius-sm: 5px;
 }
 html[data-pack="graphite"][data-theme="dark"] {
   --brand: #7b86e8;
   --ink: #ededf0;
   --muted: #8f8f99;
   --line: #26262b;
-  --bg: #0f0f10;
-  --card: #17171a;
-  --sidebar: #131316;
+  --bg: #0c0c0e;
+  --card: #141417;
+  --surface-subtle: #1c1c21;
+  --sidebar: #111114;
+  --header-bg: rgba(17, 17, 20, 0.85);
   --hover: rgba(255, 255, 255, 0.06);
   --fill: rgba(255, 255, 255, 0.09);
-  --table-head: rgba(255, 255, 255, 0.05);
-  --mix-dark: #0f0f10;
+  --table-head: rgba(28, 28, 33, 0.9);
+  --mix-dark: #0c0c0e;
 }
 
-/* Ocean — IBM Carbon-style enterprise: cool blue-gray surfaces, IBM blue,
-   the smallest radii in the set, denser cards, and a solid navy sidebar with
-   its own light ink that stays dark in both appearance modes. */
 html[data-pack="ocean"] {
   --brand: #0f62fe;
   --ink: #142433;
   --muted: #5b6b7c;
   --line: #d5dde5;
-  --bg: #f3f6f9;
+  --bg: #f1f5f9;
   --card: #ffffff;
-  --sidebar: #13233a;
-  --sidebar-ink: #e8eef6;
+  --surface-subtle: #eaf0f6;
+  --sidebar: #0f1d32;
+  --sidebar-ink: #edf2f8;
   --sidebar-muted: #8fa3bb;
-  --sidebar-hover: rgba(255, 255, 255, 0.07);
-  --sidebar-line: rgba(255, 255, 255, 0.14);
-  --header-bg: rgba(243, 246, 249, 0.92);
+  --sidebar-hover: rgba(255, 255, 255, 0.08);
+  --sidebar-line: rgba(255, 255, 255, 0.12);
+  --header-bg: rgba(255, 255, 255, 0.9);
   --hover: rgba(15, 98, 254, 0.06);
-  --fill: #edf2f8;
+  --fill: #e8eef5;
   --table-head: #eef2f7;
-  --radius-card: 6px;
-  --radius-ctrl: 4px;
-  --radius-sm: 3px;
-  --card-pad: 14px 16px;
+  --radius-card: 8px;
+  --radius-ctrl: 5px;
+  --radius-sm: 4px;
+  --card-pad: 16px 18px;
 }
 html[data-pack="ocean"][data-theme="dark"] {
   --brand: #4589ff;
   --ink: #e6edf5;
   --muted: #8fa0b3;
-  --line: #2a3543;
-  --bg: #12171f;
-  --card: #1a212b;
-  --sidebar: #0e1826;
-  --header-bg: rgba(18, 23, 31, 0.92);
+  --line: #273241;
+  --bg: #0e131b;
+  --card: #151c27;
+  --surface-subtle: #1c2533;
+  --sidebar: #0a121e;
+  --header-bg: rgba(18, 25, 36, 0.9);
   --hover: rgba(255, 255, 255, 0.06);
   --fill: rgba(255, 255, 255, 0.08);
-  --table-head: rgba(255, 255, 255, 0.06);
-  --mix-dark: #12171f;
+  --table-head: rgba(28, 37, 51, 0.9);
+  --mix-dark: #0e131b;
 }
 
 * { box-sizing: border-box; }
-
-/* Slim overlay-style scrollbars: hairline track-less thumb that lightens on
-   hover, derived from the ink token so light/dark themes both read right. */
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in srgb, var(--ink) 24%, transparent) transparent;
+  scrollbar-color: color-mix(in srgb, var(--ink) 20%, transparent) transparent;
 }
-::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in srgb, var(--ink) 22%, transparent);
+  background: color-mix(in srgb, var(--ink) 18%, transparent);
   border-radius: 999px;
   border: 2px solid transparent;
   background-clip: padding-box;
 }
-::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 38%, transparent); }
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 35%, transparent); }
 
 html, body, #mudp-app { height: 100%; margin: 0; }
 
 body {
-  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Text", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
   background: var(--bg);
   color: var(--ink);
   font-size: 14px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
+
+.tabular { font-variant-numeric: tabular-nums; }
 
 /* ---------- Shell ---------- */
 
-/* The shell pins to the viewport: the sidebar stays put and only the right
-   pane (.work) scrolls, so long pages never carry the nav away. */
 .shell {
   display: flex;
   height: 100vh;
@@ -264,11 +263,8 @@ body {
   overflow: hidden;
 }
 
-/* macOS frosted sidebar (daylight); graphite swaps in flat zinc, ocean a
-   solid navy rail — all through the sidebar token set, since the rail must
-   carry its own ink when a pack makes it dark in light mode. */
 .shell-aside {
-  width: 224px;
+  width: 236px;
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
@@ -280,57 +276,81 @@ body {
   transition: width var(--dur-2) var(--ease-inout);
   overflow: hidden;
 }
-.shell-aside.collapsed { width: 64px; }
+.shell-aside.collapsed { width: 66px; }
 
 .shell-aside .brand {
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 14px 14px;
+  padding: 15px 14px 13px;
   color: var(--sidebar-ink);
-  font-weight: 650;
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
   white-space: nowrap;
+  border-bottom: 1px solid var(--sidebar-line);
 }
-.shell-aside .brand .dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--brand);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--brand) 25%, transparent);
+.shell-aside.collapsed .brand {
+  justify-content: center;
+  padding: 15px 8px 13px;
+  gap: 0;
+}
+.shell-aside.collapsed .brand .brand-logo { display: none; }
+.brand-logo {
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, var(--brand), var(--brand-dark));
+  display: flex;
+  align-items: center;
+  justify-content: center;
   flex-shrink: 0;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 35%, transparent);
 }
-.shell-aside .brand .brand-text { overflow: hidden; text-overflow: ellipsis; }
+.brand-logo img { width: 16px; height: 16px; object-fit: contain; }
+.shell-aside .brand .brand-text { overflow: hidden; text-overflow: ellipsis; flex: 1; }
 .shell-aside .sidebar-toggle {
   margin-left: auto;
   background: none;
   border: none;
   color: var(--sidebar-muted);
   cursor: pointer;
-  padding: 4px;
-  border-radius: 8px;
+  padding: 6px;
+  border-radius: var(--radius-ctrl);
   display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
+.shell-aside.collapsed .sidebar-toggle { margin-left: 0; }
 .shell-aside .sidebar-toggle:hover { color: var(--sidebar-ink); background: var(--sidebar-hover); }
 
 .shell-nav {
   flex: 1;
   overflow-y: auto;
-  padding: 6px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 2px;
 }
 .nav-group-label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 650;
   color: var(--sidebar-muted);
   letter-spacing: 0.06em;
-  padding: 12px 14px 4px;
+  text-transform: uppercase;
+  padding: 12px 10px 4px;
   user-select: none;
+  opacity: 0.8;
 }
-.drawer-nav .nav-group-label { padding: 12px 6px 4px; color: var(--muted); }
-.shell-nav .nav-item:first-child ~ .nav-group-label, .shell-nav .nav-group-label { margin-top: 2px; }
+.nav-group-divider {
+  height: 1px;
+  background: var(--sidebar-line);
+  margin: 8px 6px;
+}
+.drawer-nav .nav-group-label { padding: 12px 8px 4px; color: var(--muted); }
 .shell-nav .nav-item, .drawer-nav .nav-item {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -342,49 +362,80 @@ body {
   color: var(--sidebar-muted);
   cursor: pointer;
   font-size: 13.5px;
+  font-weight: 500;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   transition: background-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out);
 }
+.shell-aside.collapsed .shell-nav .nav-item {
+  justify-content: center;
+  padding: 9px 0;
+  gap: 0;
+}
 .shell-nav .nav-item:hover { background: var(--sidebar-hover); color: var(--sidebar-ink); }
-/* The mobile nav drawer sits on the card surface, not on the sidebar rail, so
-   it keeps the regular content tokens (ocean's pale sidebar ink would wash
-   out on white). */
 .drawer-nav .nav-item { color: var(--muted); }
 .drawer-nav .nav-item:hover { background: var(--hover); color: var(--ink); }
 .shell-nav .nav-item.active, .drawer-nav .nav-item.active {
   background: var(--brand);
   color: #fff;
   font-weight: 600;
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--brand) 28%, transparent);
 }
 .shell-nav .nav-item .ico, .drawer-nav .nav-item .ico { display: flex; flex-shrink: 0; }
 
 .shell-aside .profile {
-  padding: 12px 14px;
+  padding: 12px;
   border-top: 1px solid var(--sidebar-line);
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   color: var(--sidebar-muted);
   font-size: 12px;
   overflow: hidden;
 }
-.shell-aside .profile strong { color: var(--sidebar-ink); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-aside .profile span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.shell-aside .profile button {
+.shell-aside.collapsed .profile {
+  flex-direction: column;
+  padding: 12px 8px;
+  gap: 8px;
+}
+.profile-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--brand-tint);
+  color: var(--brand);
+  border: 1px solid var(--brand-tint-line);
+  font-size: 13px;
+  font-weight: 700;
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-top: 8px;
+  justify-content: center;
+  flex-shrink: 0;
+}
+.profile-info {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.profile-info strong { color: var(--sidebar-ink); font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.profile-info span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; }
+.profile-logout {
   background: none;
   border: none;
-  color: var(--muted);
+  color: var(--sidebar-muted);
   cursor: pointer;
-  font-size: 13px;
-  padding: 0;
+  padding: 6px;
+  border-radius: var(--radius-ctrl);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
 }
-.shell-aside .profile button:hover { color: var(--danger); }
+.profile-logout:hover { color: var(--danger); background: var(--danger-bg); }
 
 .work { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; }
 
@@ -392,7 +443,7 @@ body {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 10px 18px;
+  padding: 12px 22px;
   background: var(--header-bg);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
   backdrop-filter: saturate(180%) blur(20px);
@@ -402,15 +453,42 @@ body {
   z-index: 10;
 }
 .work-header .titles { min-width: 0; }
-.work-header h1 { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.2px; }
-.work-header p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; }
-.work-header .head-actions { margin-left: auto; display: flex; align-items: center; gap: 4px; }
-/* Icon buttons sit at one even pitch whether or not a badge wraps them; the
-   count bubble tucks onto the icon's corner instead of needing extra room,
-   and the text button keeps a little more air from the icon cluster. */
+.work-header h1 { margin: 0; font-size: 18px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.25; }
+.work-header p { margin: 2px 0 0; color: var(--muted); font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.work-header .head-actions { margin-left: auto; display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+
+.cmd-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px 0 11px;
+  border-radius: var(--radius-ctrl);
+  border: 1px solid var(--line);
+  background: var(--surface-subtle);
+  color: var(--muted);
+  font-size: 12.5px;
+  cursor: pointer;
+  margin-right: 4px;
+  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.cmd-trigger:hover {
+  border-color: var(--brand-tint-line);
+  color: var(--ink);
+  background: var(--card);
+}
+.cmd-trigger kbd {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--muted);
+}
+
 .head-badge { display: flex; }
-.head-badge .el-badge__content.is-fixed { top: 0; right: 4px; transform: translate(50%, -30%); }
-.head-actions .ghost-btn { margin-left: 6px; }
+.head-badge .el-badge__content.is-fixed { top: 2px; right: 4px; transform: translate(50%, -30%); }
 
 .work-header .mobile-nav-toggle {
   display: none;
@@ -422,34 +500,52 @@ body {
 }
 
 .icon-btn {
-  padding: 8px !important;
-  border: none !important;
+  width: 32px !important;
+  height: 32px !important;
+  padding: 0 !important;
+  border: 1px solid transparent !important;
   background: transparent !important;
   color: var(--muted) !important;
-  display: flex;
+  border-radius: var(--radius-ctrl) !important;
+  display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
-.icon-btn:hover { color: var(--brand) !important; background: var(--hover) !important; }
+.icon-btn:hover { color: var(--ink) !important; background: var(--hover) !important; border-color: var(--line) !important; }
 
-/* macOS tinted push button: brand-tinted fill, no border. */
+.lang-pill-btn {
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  border-radius: var(--radius-ctrl);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all var(--dur-1) var(--ease-out);
+}
+.lang-pill-btn:hover { color: var(--ink); background: var(--hover); }
+
 .ghost-btn {
-  border: none !important;
+  border: 1px solid var(--brand-tint-line) !important;
   background: var(--brand-tint) !important;
   color: var(--brand) !important;
+  font-weight: 600 !important;
 }
 .ghost-btn:hover { background: var(--brand-tint-line) !important; color: var(--brand-dark) !important; }
 
 .app-main {
   flex: 1;
-  padding: 14px 18px;
+  padding: 20px 22px 28px;
   min-width: 0;
+  max-width: 1600px;
+  width: 100%;
+  margin: 0 auto;
 }
 
 /* ---------- Cards & primitives ---------- */
 
-/* macOS grouped card: hairline border + subtle shadow floating on the gray
-   page background. Radii and padding are pack tokens — ocean runs tighter
-   and denser than daylight's soft 12px. */
 .card {
   background: var(--card);
   border: 1px solid var(--line);
@@ -457,56 +553,82 @@ body {
   border-radius: var(--radius-card);
   padding: var(--card-pad);
 }
-.card h3 { margin: 0 0 12px; font-size: 14px; font-weight: 650; }
-/* Page layouts are grids of .card/.stack columns. Grid and flex children
-   default to min-width:auto, so one wide table pushes its column past the
-   viewport and the card is clipped off-screen. */
+.card h3 { margin: 0 0 12px; font-size: 14.5px; font-weight: 650; }
 .app-main .card, .app-main .stack { min-width: 0; }
 
-/* Layout primitives own all spacing between blocks; cards carry no outer
-   margin. .stack is the vertical page flow (every multi-block page root and
-   column uses it) and zeroes its children's block margins so the gap is the
-   only space between them — a view may still tune one child with a scoped
-   (more specific) rule. .tile-row lays out stat tiles: auto-fit on wide
-   panes, a 2-up grid below 1100px where an odd last tile spans the row
-   instead of dangling alone. */
 .stack { display: flex; flex-direction: column; gap: var(--gap); }
 .stack > * { margin-top: 0; margin-bottom: 0; }
-.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--gap); }
+.tile-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: var(--gap); }
 @media (max-width: 1100px) {
   .tile-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tile-row > :last-child:nth-child(odd) { grid-column: 1 / -1; }
 }
 
-/* Card header: title on the left, tags/actions after it; wraps on narrow
-   panes. Views add only their deltas (e.g. h2 flex: 1 to push actions right). */
-.card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 12px; }
-.card-head h2 { margin: 0; font-size: 14px; font-weight: 650; min-width: 0; }
+.card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 10px 12px; margin-bottom: 14px; }
+.card-head h2 { margin: 0; font-size: 15px; font-weight: 650; min-width: 0; letter-spacing: -0.01em; }
+.card-head-title { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.card-head-title p { margin: 0; color: var(--muted); font-size: 12.5px; }
 
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 14px; }
 .toolbar .spacer { flex: 1; }
 
+/* Unified pill filter bar */
+.filter-pills { display: inline-flex; align-items: center; gap: 4px; background: var(--surface-subtle); padding: 3px; border-radius: var(--radius-ctrl); border: 1px solid var(--line); flex-wrap: wrap; }
+.filter-pill {
+  border: none;
+  background: transparent;
+  border-radius: var(--radius-sm);
+  padding: 5px 12px;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: all var(--dur-1) var(--ease-out);
+}
+.filter-pill:hover { color: var(--ink); }
+.filter-pill.active { background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.filter-pill .pill-count { font-size: 11px; color: var(--muted); background: var(--fill); padding: 0 6px; border-radius: 999px; font-variant-numeric: tabular-nums; }
+.filter-pill.active .pill-count { background: var(--brand-tint); color: var(--brand); }
+
 .empty-state {
   text-align: center;
   color: var(--muted);
-  padding: 32px 12px;
+  padding: 36px 16px;
   font-size: 13px;
 }
 
-.hint { color: var(--muted); font-size: 12px; }
+.hint { color: var(--muted); font-size: 12.5px; line-height: 1.5; }
 
-/* Section load failure: red alert box with a retry, replacing the section's
-   usual content. Spacing applies only when something follows the box, so a
-   lone box fills its card without a dangling bottom margin. */
-.error-box { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-line); border-radius: 8px; padding: 10px 12px; }
-.error-box:not(:last-child) { margin-bottom: 10px; }
+.error-box { background: var(--danger-bg); color: var(--danger-text); border: 1px solid var(--danger-line); border-radius: var(--radius-ctrl); padding: 12px 14px; font-size: 13px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.error-box:not(:last-child) { margin-bottom: 12px; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; word-break: break-all; }
 
-/* ---------- One-line text with ellipsis ----------
-   Shared by every list row: long values clip with "…" and the full text
-   rides the native title tooltip (:title binding). display:block makes the
-   clipping work on spans too; min-width: 0 lets the same classes work as
-   flex/grid children. */
+.code-surface {
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-ctrl);
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+  margin: 0;
+}
+
+/* Clean page-level tabs */
+.page-tabs { margin-top: -4px; }
+.page-tabs .el-tabs__header { margin-bottom: 16px; }
+.page-tabs .el-tabs__nav-wrap::after { background-color: var(--line); height: 1px; }
+.page-tabs .el-tabs__item { font-size: 13.5px; font-weight: 500; height: 40px; }
+.page-tabs .el-tabs__item.is-active { font-weight: 650; }
+
+/* ---------- One-line text with ellipsis ---------- */
 .ellipsis,
 .primary-line,
 .secondary-line {
@@ -516,31 +638,22 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.primary-line { font-weight: 600; }
+.primary-line { font-weight: 600; color: var(--ink); }
 .secondary-line { color: var(--muted); font-size: 12px; }
 
-/* Buttons answer instantly: transform press feedback rides the compositor,
-   so taps feel immediate without repainting anything. */
+/* ---------- Element Plus refinements ---------- */
 .el-button { transition: color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out), border-color var(--dur-1) var(--ease-out), transform var(--dur-1) var(--ease-out); }
 .el-button:not(.is-disabled):active { transform: scale(0.97); }
 .el-button.is-link { color: var(--brand) !important; }
-.el-table th.el-table__cell { background: var(--table-head) !important; color: var(--muted); font-weight: 600; }
-/* Column titles stay on one line. Element's cells break anywhere
-   (word-break: break-all), so a narrow column split "Actions" into
-   "Acti / ons" and doubled the header height; columns are sized to fit
-   their titles instead. */
+.el-table { font-size: 13px; --el-table-border-color: var(--line); font-variant-numeric: tabular-nums; }
+.el-table th.el-table__cell { background: var(--table-head) !important; color: var(--muted); font-weight: 600; font-size: 12px; letter-spacing: 0.01em; }
 .el-table th.el-table__cell > .cell { white-space: nowrap; }
-/* Element centers the empty-table message with a 60px line-height, so a hint
-   that wraps on a phone spreads across 180px; pad the block instead. */
-.el-table .el-table__empty-text { line-height: 1.5; padding: 20px 0; width: auto; max-width: 90%; }
+.el-table .el-table__cell { padding: 8px 0; }
+.el-table .cell { line-height: 1.5; padding: 0 12px; }
+.el-table .el-table__header .cell { padding: 0 12px; }
+.el-table .el-table__empty-text { line-height: 1.5; padding: 28px 0; width: auto; max-width: 90%; }
 .el-table .el-link { font-size: 12.5px; }
-/* Element pads selection cells 14px on each side; with our 40px-wide selection
-   column that leaves less room than the checkbox itself needs, so the cell
-   clipped it and painted a stray ellipsis in every row. */
 .el-table .el-table-column--selection .cell { padding-left: 0; padding-right: 0; text-align: center; }
-/* Status tags stay on ONE line: full text rides the native title tooltip.
-   Wrapping free-form status ("Exited (127) 2 weeks ago") across lines made
-   rows uneven; ellipsis + title keeps rows compact at every width. */
 .el-table .el-tag {
   white-space: nowrap;
   overflow: hidden;
@@ -551,15 +664,9 @@ body {
   display: inline-flex;
   align-items: center;
 }
-/* Phone-width list rows open the bottom action sheet on tap. */
 .el-table tr.row-tappable { cursor: pointer; }
 .el-table tr.row-tappable:active { background: var(--hover); }
 
-/* Fixed columns ride as sticky cells over the table's horizontal scroller,
-   so translucent fills let the scrolled columns show through beneath them
-   (netdisk: the hover-lit action icons overlap the Modified column). Back
-   the translucent head tint and row-hover fill with the opaque card color:
-   sticky cells look the same as scrolling ones but cover what's below. */
 .el-table th.el-table-fixed-column--left,
 .el-table th.el-table-fixed-column--right {
   background: linear-gradient(var(--table-head), var(--table-head)) var(--card) !important;
@@ -576,12 +683,11 @@ body {
 }
 
 /* ---------- Bottom action sheet (phone list rows) ---------- */
-
 .action-sheet .el-drawer__body { padding: 0; }
 .sheet-card { padding: 6px 16px calc(16px + env(safe-area-inset-bottom)); }
 .sheet-grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 4px auto 10px; }
 .sheet-head { display: flex; flex-direction: column; gap: 2px; margin-bottom: 2px; min-width: 0; }
-.sheet-title { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet-title { font-size: 14.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-subtitle { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
 .sheet-btn {
@@ -604,46 +710,28 @@ body {
 .sheet-btn:disabled { opacity: 0.45; cursor: not-allowed; }
 .sheet-btn-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .el-link.el-link--default { color: var(--brand) !important; }
-.el-tag--small { border-radius: 10px; }
+.el-tag--small { border-radius: 999px; }
 
-/* ---------- Element Plus compact density ---------- */
-
-/* Dense admin tables: tighter cells than Element's defaults, single-line
-   clipping handled per-column by min-width. */
-.el-table { font-size: 12.5px; }
-.el-table .el-table__cell { padding: 5px 0; }
-.el-table .cell { line-height: 1.5; padding: 0 10px; }
-.el-table .el-table__header .cell { padding: 0 10px; }
-
-/* Dialogs: macOS sheet model — the dialog never exceeds the viewport; the
-   header and footer stay pinned while a tall form scrolls inside the body.
-   max-height derives from Element's own margin-top variable so dialogs
-   placed high on screen (top="4vh") still get nearly the full height. */
+/* Dialogs */
 .el-dialog {
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - var(--el-dialog-margin-top, 15vh) - 24px);
   border-radius: var(--radius-card);
   background: var(--card);
+  border: 1px solid var(--line);
   --el-dialog-box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22), 0 4px 16px rgba(0, 0, 0, 0.08);
 }
 .el-dialog.is-fullscreen { max-height: none; }
-.el-dialog__header { padding: 13px 16px 9px; margin-right: 0; flex-shrink: 0; }
-/* Long object names in dialog titles ("Logs — <container>") clip with an
-   ellipsis instead of pushing the width or wrapping. */
-.el-dialog__title { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
-.el-dialog__title { font-size: 14.5px; font-weight: 650; }
-.el-dialog__body { padding: 10px 16px 14px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.el-dialog__footer { padding: 8px 16px 13px; flex-shrink: 0; }
+.el-dialog__header { padding: 16px 20px 12px; margin-right: 0; flex-shrink: 0; border-bottom: 1px solid var(--line); }
+.el-dialog__title { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; font-size: 15.5px; font-weight: 650; }
+.el-dialog__body { padding: 16px 20px; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.el-dialog__footer { padding: 12px 20px 16px; flex-shrink: 0; border-top: 1px solid var(--line); }
 
-/* Entrance choreography: the veil fades while the sheet rises 16px with a
-   springy overshoot (easeOutBack) and settles — quicker and more physical
-   than Element's default drop-from-above. Transform/opacity only. */
 .dialog-fade-enter-active { animation: veil-in var(--dur-2) var(--ease-out); }
 .dialog-fade-leave-active { animation: veil-out var(--dur-1) ease-in forwards; }
 .dialog-fade-enter-active .el-dialog { animation: sheet-in var(--dur-3) var(--ease-spring); }
 .dialog-fade-leave-active .el-dialog { animation: sheet-out var(--dur-1) ease-in forwards; }
-/* Confirm boxes share the choreography via their own transition classes. */
 .fade-in-linear-enter-active { animation: veil-in var(--dur-2) var(--ease-out); }
 .fade-in-linear-leave-active { animation: veil-out var(--dur-1) ease-in forwards; }
 .fade-in-linear-enter-active .el-overlay-message-box { animation: sheet-in var(--dur-3) var(--ease-spring); }
@@ -653,16 +741,13 @@ body {
 @keyframes sheet-in { from { opacity: 0; transform: translateY(16px) scale(0.96); } }
 @keyframes sheet-out { to { opacity: 0; transform: translateY(10px) scale(0.98); } }
 
-/* Forms and inputs follow the compact scale. */
-.el-form-item { margin-bottom: 13px; }
+.el-form-item { margin-bottom: 16px; }
+.el-form-item__label { font-weight: 600; font-size: 12.5px; color: var(--ink); padding-bottom: 5px !important; }
 .el-message { border-radius: var(--radius-card); }
 .el-message-box { border-radius: var(--radius-card); --el-messagebox-box-shadow: 0 24px 64px rgba(0, 0, 0, 0.24), 0 4px 16px rgba(0, 0, 0, 0.08); }
-
-/* Light drawers: mobile nav rail and the bottom action sheet both read as
-   iOS sheets now that the shell is light. */
 .el-drawer { background: var(--card); }
 
-/* Mobile nav drawer: user header, scrolling nav, logout footer. */
+/* Mobile nav drawer */
 .mobile-nav-drawer .el-drawer__body { padding: 0; display: flex; }
 .drawer-shell { display: flex; flex-direction: column; width: 100%; min-height: 0; }
 .drawer-head {
@@ -695,36 +780,65 @@ body {
   align-items: center;
   gap: 10px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: none;
   border-radius: 10px;
   background: none;
   color: var(--danger);
   font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
 }
-.drawer-logout:hover { background: var(--danger-line); }
+.drawer-logout:hover { background: var(--danger-bg); }
 
-.danger-text { color: #f56c6c !important; }
-.warn-text { color: #e6a23c !important; }
+.ok-text { color: var(--ok) !important; }
+.danger-text { color: var(--danger) !important; }
+.warn-text { color: var(--warn) !important; }
 .page-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
+.batch-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+  background: var(--brand-tint);
+  border: 1px solid var(--brand-tint-line);
+  border-radius: var(--radius-ctrl);
+  padding: 10px 14px;
+}
+.batch-bar .batch-count { font-weight: 650; color: var(--brand); font-size: 13px; }
+.batch-bar .batch-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.batch-bar .batch-actions .el-button { margin-left: 0; }
+
+.stat-icon-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+}
+.tint-blue, .tint-brand { background: var(--brand); }
+.tint-green, .tint-ok { background: var(--ok); }
+.tint-purple { background: #8b5cf6; }
+.tint-indigo { background: #6366f1; }
+.tint-orange, .tint-warn { background: var(--warn); }
+.tint-red, .tint-danger { background: var(--danger); }
+.tint-teal { background: #14b8a6; }
+.tint-muted { background: var(--muted); }
+
 /* ---------- Table row actions ---------- */
-/* Icon-only buttons on one line. Views size their fixed actions column from
-   these metrics (26px per button + 2px between + 24px of cell padding) via
-   src/rowActions.js, so changing them here means changing it too. */
-.row-actions { display: flex; align-items: center; flex-wrap: nowrap; }
-.row-actions .el-button { width: 26px; height: 26px; flex: 0 0 26px; padding: 0; margin: 0; border-radius: 8px; }
-.row-actions .el-button + .el-button { margin-left: 2px; }
-.row-actions .el-button:not(.is-disabled):hover { background: var(--line); }
-/* Tone classes carry !important, so disabled icons need it back to read as disabled. */
-.row-actions .el-button.is-disabled { color: var(--muted) !important; opacity: 0.45; }
-.row-actions .el-button .el-icon { font-size: 16px; }
+.row-actions { display: flex; align-items: center; flex-wrap: nowrap; gap: 2px; }
+.row-actions .el-button { width: 28px; height: 28px; flex: 0 0 28px; padding: 0; margin: 0; border-radius: 7px; }
+.row-actions .el-button:not(.is-disabled):hover { background: var(--surface-subtle); }
+.row-actions .el-button.is-disabled { color: var(--muted) !important; opacity: 0.4; }
+.row-actions .el-button .el-icon { font-size: 15px; }
 
-/* ---------- Jobs panel ---------- */
-
+/* ---------- Jobs & Notifications panels ---------- */
 .job-list { display: flex; flex-direction: column; gap: 10px; max-height: 55vh; overflow-y: auto; }
-.job-item { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; align-items: flex-start; }
+.job-item { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; align-items: flex-start; background: var(--surface-subtle); }
 .job-item.job-active { background: var(--warn-bg); border-color: var(--warn-line); }
 .job-icon { color: var(--muted); display: flex; padding-top: 2px; }
 .job-body { flex: 1; min-width: 0; }
@@ -734,10 +848,8 @@ body {
 .job-message { margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .job-actions { flex-shrink: 0; }
 
-/* ---------- Notifications panel ---------- */
-
 .notification-list { display: flex; flex-direction: column; gap: 8px; max-height: 55vh; overflow-y: auto; }
-.notification-item { display: flex; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; }
+.notification-item { display: flex; gap: 12px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer; transition: background-color var(--dur-1) var(--ease-out); }
 .notification-item:hover { background: var(--hover); }
 .notification-item.unread { background: var(--brand-tint); border-color: var(--brand-tint-line); }
 .notification-icon { color: var(--brand); display: flex; padding-top: 2px; }
@@ -747,21 +859,18 @@ body {
 .notification-time { margin-top: 4px; }
 
 /* ---------- Copy overlay ---------- */
-
 .copy-overlay {
   position: fixed;
   left: 20px;
   bottom: 20px;
-  width: 300px;
-  background: rgba(29, 29, 31, 0.88);
-  -webkit-backdrop-filter: blur(20px);
-  backdrop-filter: blur(20px);
-  color: #f5f5f7;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 12px;
-  padding: 12px;
+  width: 310px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  padding: 14px;
   z-index: 2100;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
 }
 .copy-head { display: flex; align-items: center; margin-bottom: 8px; }
 .copy-title { font-size: 13px; font-weight: 600; }
@@ -769,77 +878,58 @@ body {
   margin-left: auto;
   background: none;
   border: none;
-  color: #94a3b8;
+  color: var(--muted);
   font-size: 16px;
   cursor: pointer;
   line-height: 1;
 }
-.copy-close:hover { color: #e2e8f0; }
-.copy-bar { height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.copy-close:hover { color: var(--ink); }
+.copy-bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .copy-bar .bar-fill { height: 100%; background: var(--brand); transform-origin: 0 50%; transition: transform 0.3s; }
-.copy-meta { margin-top: 6px; font-size: 11.5px; color: #94a3b8; }
+.copy-meta { margin-top: 6px; font-size: 11.5px; color: var(--muted); }
 
 /* ---------- Responsive ---------- */
-
-/* Dialogs are authored with desktop px widths; clamp every one of them to the
-   viewport so nothing overflows on phones. Element sets inline width, but the
-   CSS max-width still constrains it. */
 .el-dialog { max-width: calc(100vw - 20px); }
-/* The message box carries no inline width — it is width:100% held at 420px by
-   Element's own max-width. A plain viewport clamp here replaces that cap, so
-   every confirm stretches nearly screen-wide on desktop; min() keeps both. */
 .el-message-box { max-width: min(420px, calc(100vw - 24px)); }
-/* Sub-tab switchers (el-radio-button groups) wrap instead of squeezing
-   their labels onto one crammed line. */
 .el-radio-group { flex-wrap: wrap; row-gap: 4px; }
-/* Long mono values inside flex rows must be allowed to shrink and wrap. */
 .mono { min-width: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 900px) {
   .shell-aside { display: none; }
   .work-header .mobile-nav-toggle { display: flex; }
   .work-header p { display: none; }
-  .app-main { padding: 12px; }
-  .work-header { padding: 10px 12px; gap: 10px; }
+  .cmd-trigger-label, .cmd-trigger kbd { display: none; }
+  .cmd-trigger { padding: 0 8px; margin-right: 0; }
+  .app-main { padding: 14px 12px; }
+  .work-header { padding: 10px 14px; gap: 10px; }
   .work-header h1 { font-size: 16px; }
-  .work-header .head-actions { gap: 2px; }
+  .work-header .head-actions { gap: 4px; }
   :root { --gap: 12px; }
-  .card { padding: 12px; }
-  .netdisk-toolbar, .netdisk-actions, .netdisk-pathbar { gap: 8px; }
+  .card { padding: 14px; }
 }
 
 @media (max-width: 640px) {
-  .app-main { padding: 10px; }
-  .card { padding: 12px; border-radius: var(--radius-card); }
-  /* Element Plus pins fixed columns with sticky positioning inside the table's
-     own horizontal scroller, so wide action columns behave on phones as-is. */
+  .app-main { padding: 12px 10px; }
+  .card { padding: 14px 12px; border-radius: var(--radius-card); }
   .el-button + .el-button { margin-left: 6px; }
   .check-grid { grid-template-columns: 1fr !important; }
   .row2 { flex-direction: column; }
   .viewer-media { max-height: 52vh; }
   .viewer-text { max-height: 56vh; }
-  /* Inline px widths on toolbar inputs/summarises overflow the pane; let them
-     claim the full row instead. */
   .toolbar .el-input, .toolbar .el-select, .toolbar .el-date-editor { width: 100% !important; }
-  /* Dialogs go edge-to-edge on phones: Element's inline px width is clamped by
-     the max-width rule above, and the padding shrink keeps forms usable. */
   .el-dialog { margin-top: 8px !important; }
-  .el-dialog__header { padding: 10px 12px 6px; }
-  .el-dialog__body { padding: 8px 12px 10px; }
-  .el-dialog__footer { padding: 6px 12px 10px; }
+  .el-dialog__header { padding: 12px 14px 10px; }
+  .el-dialog__body { padding: 12px 14px; }
+  .el-dialog__footer { padding: 10px 14px 12px; }
 }
 
 /* ---------- Auth pages (login / setup / pending) ---------- */
-/* Wide screens get a PC split login: brand hero panel on the left, form on
-   the right. At <=900px the hero drops its gradient and stacks above the
-   form as the original centered iOS column. */
-
 .auth-wrap {
   min-height: 100vh;
   min-height: 100dvh;
   display: flex;
   align-items: stretch;
-  background: linear-gradient(180deg, var(--card) 0%, var(--bg) 100%);
+  background: var(--bg);
 }
 .auth-hero {
   position: relative;
@@ -849,17 +939,15 @@ body {
   align-items: center;
   justify-content: center;
   padding: 48px 40px;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--brand) 78%, #10143c) 0%, color-mix(in srgb, var(--brand) 82%, #fff) 45%, var(--brand-dark) 100%);
+  background: linear-gradient(155deg, color-mix(in srgb, var(--brand) 78%, #0b102b) 0%, color-mix(in srgb, var(--brand) 82%, #60a5fa) 50%, var(--brand-dark) 100%);
   overflow: hidden;
 }
-/* macOS-aurora background: oversized blurred color blobs drifting slowly
-   behind the frosted content. Transform-only animations stay GPU-friendly. */
 .hero-bg { position: absolute; inset: 0; pointer-events: none; }
-.hero-bg span { position: absolute; border-radius: 50%; filter: blur(70px); will-change: transform; }
-.hero-bg .g1 { width: 520px; height: 520px; left: -140px; top: -160px; background: radial-gradient(circle at 35% 35%, rgba(103, 232, 249, 0.9), transparent 65%); animation: hero-drift-a 26s ease-in-out infinite alternate; }
-.hero-bg .g2 { width: 580px; height: 580px; right: -180px; top: 6%; background: radial-gradient(circle at 60% 40%, rgba(167, 139, 250, 0.85), transparent 65%); animation: hero-drift-b 34s ease-in-out infinite alternate; }
-.hero-bg .g3 { width: 540px; height: 540px; left: 12%; bottom: -220px; background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.8), transparent 65%); animation: hero-drift-c 40s ease-in-out infinite alternate; }
-.hero-bg .g4 { width: 400px; height: 400px; right: 8%; bottom: -140px; background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.55), transparent 65%); animation: hero-drift-a 46s ease-in-out infinite alternate-reverse; }
+.hero-bg span { position: absolute; border-radius: 50%; filter: blur(72px); will-change: transform; }
+.hero-bg .g1 { width: 520px; height: 520px; left: -140px; top: -160px; background: radial-gradient(circle at 35% 35%, rgba(103, 232, 249, 0.88), transparent 65%); animation: hero-drift-a 26s ease-in-out infinite alternate; }
+.hero-bg .g2 { width: 580px; height: 580px; right: -180px; top: 6%; background: radial-gradient(circle at 60% 40%, rgba(167, 139, 250, 0.82), transparent 65%); animation: hero-drift-b 34s ease-in-out infinite alternate; }
+.hero-bg .g3 { width: 540px; height: 540px; left: 12%; bottom: -220px; background: radial-gradient(circle at 50% 50%, rgba(56, 189, 248, 0.78), transparent 65%); animation: hero-drift-c 40s ease-in-out infinite alternate; }
+.hero-bg .g4 { width: 400px; height: 400px; right: 8%; bottom: -140px; background: radial-gradient(circle at 50% 50%, rgba(244, 114, 182, 0.5), transparent 65%); animation: hero-drift-a 46s ease-in-out infinite alternate-reverse; }
 @keyframes hero-drift-a { from { transform: translate3d(0, 0, 0) scale(1); } to { transform: translate3d(70px, 45px, 0) scale(1.18); } }
 @keyframes hero-drift-b { from { transform: translate3d(0, 0, 0) scale(1.12); } to { transform: translate3d(-80px, 55px, 0) scale(0.94); } }
 @keyframes hero-drift-c { from { transform: translate3d(0, 0, 0) scale(0.95); } to { transform: translate3d(60px, -50px, 0) scale(1.12); } }
@@ -875,30 +963,29 @@ body {
   gap: 12px;
 }
 .login-brand .app-icon {
-  width: 96px;
-  height: 96px;
+  width: 92px;
+  height: 92px;
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.16);
-  -webkit-backdrop-filter: blur(10px);
-  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
   display: flex;
   align-items: center;
   justify-content: center;
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28), 0 18px 44px rgba(9, 27, 84, 0.35);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.3), 0 18px 44px rgba(9, 27, 84, 0.35);
 }
-.login-brand .app-icon img { width: 64px; height: 64px; object-fit: contain; display: block; }
-.login-brand .app-name { font-size: 30px; font-weight: 750; letter-spacing: -0.4px; color: #fff; }
-.login-brand .app-tagline { color: rgba(255, 255, 255, 0.85); font-size: 14.5px; line-height: 1.65; text-align: center; max-width: 360px; }
-/* Frosted-glass feature pills floating over the aurora. */
-.hero-feats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 20px; max-width: 380px; }
+.login-brand .app-icon img { width: 60px; height: 60px; object-fit: contain; display: block; }
+.login-brand .app-name { font-size: 30px; font-weight: 800; letter-spacing: -0.4px; color: #fff; }
+.login-brand .app-tagline { color: rgba(255, 255, 255, 0.88); font-size: 14.5px; line-height: 1.65; text-align: center; max-width: 360px; }
+.hero-feats { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 18px; max-width: 380px; }
 .hero-feats span {
   padding: 6px 13px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.13);
+  border: 1px solid rgba(255, 255, 255, 0.24);
   -webkit-backdrop-filter: blur(8px);
   backdrop-filter: blur(8px);
-  color: rgba(255, 255, 255, 0.92);
+  color: rgba(255, 255, 255, 0.94);
   font-size: 12px;
   line-height: 1.4;
   white-space: nowrap;
@@ -908,7 +995,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: calc(env(safe-area-inset-top, 0px) + 40px) 24px calc(env(safe-area-inset-bottom, 0px) + 32px);
+  background: var(--card);
+  padding: calc(env(safe-area-inset-top, 0px) + 40px) 28px calc(env(safe-area-inset-bottom, 0px) + 32px);
 }
 .auth-card {
   width: 100%;
@@ -917,26 +1005,23 @@ body {
   flex-direction: column;
   gap: 14px;
 }
-.auth-card h1 { margin: 0 0 4px; font-size: 22px; text-align: center; }
-/* Large filled inputs — 16px text stops iOS Safari's zoom-on-focus. */
+.auth-card h1 { margin: 0 0 4px; font-size: 24px; font-weight: 750; letter-spacing: -0.02em; text-align: center; }
 .auth-card .el-input__wrapper {
-  background: var(--fill);
+  background: var(--surface-subtle);
   border-radius: 10px;
-  box-shadow: none !important;
+  box-shadow: 0 0 0 1px var(--line) inset !important;
   padding: 4px 14px;
 }
-.auth-card .el-input__wrapper.is-focus { box-shadow: 0 0 0 2.5px color-mix(in srgb, var(--brand) 28%, transparent) !important; }
-.auth-card .el-input__inner { height: 42px; font-size: 16px; }
+.auth-card .el-input__wrapper.is-focus { box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 38%, transparent) inset !important; background: var(--card); }
+.auth-card .el-input__inner { height: 42px; font-size: 15px; }
 .auth-submit {
   width: 100%;
-  height: 50px;
+  height: 46px;
   margin-top: 6px;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 600;
-  border-radius: 12px;
+  border-radius: 10px;
 }
-/* Captcha row: code input shares the large auth inputs; the GIF thumbnail
-   matches their height and reloads on click. */
 .captcha-row { display: flex; gap: 10px; align-items: stretch; }
 .captcha-row .el-input { flex: 1; }
 .captcha-row .el-input .el-input__inner { letter-spacing: 2px; text-transform: uppercase; }
@@ -944,7 +1029,7 @@ body {
   flex-shrink: 0;
   width: 130px;
   padding: 0;
-  border: none;
+  border: 1px solid var(--line);
   border-radius: 10px;
   overflow: hidden;
   cursor: pointer;
@@ -953,26 +1038,27 @@ body {
   align-items: center;
   justify-content: center;
 }
-.captcha-img img { width: 100%; height: 50px; object-fit: fill; display: block; }
+.captcha-img img { width: 100%; height: 48px; object-fit: fill; display: block; }
 .captcha-img:hover { opacity: 0.85; }
 .captcha-loading { width: 22px; height: 22px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: pending-spin 1.1s linear infinite; }
 .login-feishu {
   width: 100%;
-  height: 48px;
-  font-size: 15px;
-  border-radius: 12px;
-  background: var(--fill);
+  height: 44px;
+  font-size: 14.5px;
+  font-weight: 600;
+  border-radius: 10px;
+  background: var(--surface-subtle);
   border-color: var(--line);
 }
-.field-label { font-size: 12.5px; color: var(--muted); font-weight: 600; text-align: left; }
+.field-label { font-size: 12.5px; color: var(--ink); font-weight: 600; text-align: left; margin-bottom: -6px; }
 .login-divider { text-align: center; color: var(--muted); font-size: 12px; margin: 2px 0; }
-/* iOS segmented control for the language switch. */
 .login-lang {
   display: flex;
   width: 100%;
   max-width: 240px;
   margin: 10px auto 0;
-  background: var(--fill);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
   border-radius: 9px;
   padding: 2px;
   gap: 0;
@@ -983,52 +1069,51 @@ body {
   background: transparent;
   border-radius: 7px;
   padding: 6px 0;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--muted);
   cursor: pointer;
+  transition: all var(--dur-1) var(--ease-out);
 }
 .lang-btn.active {
   background: var(--card);
   color: var(--ink);
   font-weight: 600;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 }
 
-/* Narrow screens: the hero loses its gradient and stacks above the form as
-   the centered iOS column (same look the login had before the split). The
-   aurora layer and glass pills are wide-screen flourishes only. */
 @media (max-width: 900px) {
-  .auth-wrap { flex-direction: column; align-items: center; justify-content: center; }
+  .auth-wrap { flex-direction: column; align-items: center; justify-content: center; background: var(--bg); }
   .auth-hero {
     width: 100%;
     max-width: none;
     background: none;
-    padding: calc(env(safe-area-inset-top, 0px) + 40px) 0 0;
+    padding: calc(env(safe-area-inset-top, 0px) + 32px) 0 0;
   }
   .hero-bg, .hero-feats { display: none; }
-  .login-brand { gap: 10px; margin-bottom: 28px; }
+  .login-brand { gap: 10px; margin-bottom: 24px; }
   .login-brand .app-icon {
-    width: 84px;
-    height: 84px;
+    width: 80px;
+    height: 80px;
     border-radius: 20px;
     background: linear-gradient(180deg, color-mix(in srgb, var(--brand) 82%, #fff), var(--brand-dark));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
     box-shadow: 0 14px 30px color-mix(in srgb, var(--brand) 32%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.25);
   }
-  .login-brand .app-icon img { width: 56px; height: 56px; }
+  .login-brand .app-icon img { width: 52px; height: 52px; }
   .login-brand .app-name { font-size: 24px; letter-spacing: -0.3px; color: var(--ink); }
   .login-brand .app-tagline { color: var(--muted); font-size: 13px; max-width: 320px; }
-  .auth-pane { width: 100%; max-width: 420px; padding-top: 0; }
+  .auth-pane { width: 100%; max-width: 420px; padding-top: 0; background: transparent; }
   .auth-card { max-width: none; }
 }
 
-.pending-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); }
-.pending-card { max-width: 460px; text-align: center; padding: 40px 32px; }
-.pending-card h1 { margin: 14px 0 8px; }
-.pending-card p { color: var(--muted); line-height: 1.8; margin-bottom: 20px; }
+.pending-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); padding: 20px; }
+.pending-card { max-width: 460px; width: 100%; text-align: center; padding: 40px 32px; }
+.pending-card h1 { margin: 14px 0 8px; font-size: 20px; }
+.pending-card p { color: var(--muted); line-height: 1.75; margin-bottom: 22px; }
 .pending-icon {
-  width: 54px;
-  height: 54px;
+  width: 56px;
+  height: 56px;
   margin: 0 auto;
   border-radius: 50%;
   background: var(--brand-tint);
@@ -1040,8 +1125,8 @@ body {
   position: absolute;
   inset: 0;
   margin: auto;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: 3px solid var(--brand);
   border-top-color: transparent;
   border-radius: 50%;
@@ -1050,12 +1135,10 @@ body {
 @keyframes pending-spin { to { transform: rotate(360deg); } }
 
 /* ---------- File preview (CSV / docx / xlsx / markdown) ---------- */
-/* These elements come from v-html (lib/preview.js, marked), so the styles
-   must be global — scoped SFC styles never match generated markup. */
 .preview-table-wrap { overflow: auto; max-height: 62vh; border: 1px solid var(--line); border-radius: 8px; }
 .preview-table { border-collapse: collapse; width: 100%; font-size: 12.5px; text-align: left; }
 .preview-table th, .preview-table td { padding: 6px 10px; border-bottom: 1px solid var(--line); white-space: nowrap; max-width: 360px; overflow: hidden; text-overflow: ellipsis; }
-.preview-table th { position: sticky; top: 0; background: var(--table-head); font-weight: 600; }
+.preview-table th { position: sticky; top: 0; background: linear-gradient(var(--table-head), var(--table-head)) var(--card); font-weight: 600; z-index: 1; }
 .preview-table tbody tr:hover { background: var(--hover); }
 .preview-note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
 .preview-empty { color: var(--muted); padding: 16px 0; }
@@ -1073,17 +1156,12 @@ body {
 .viewer-md blockquote { margin: 8px 0; padding: 4px 12px; border-left: 3px solid var(--brand); color: var(--muted); }
 
 /* ---------- Route transition ---------- */
-/* A 0.12s fade with a 4px rise keeps page swaps from feeling like hard cuts
-   while staying faster than a blink; out-phase is even shorter so the next
-   page never waits on the old one. Opacity + transform only — no reflow. */
 .page-enter-active { transition: opacity var(--dur-2) var(--ease-out), transform var(--dur-2) var(--ease-out); }
 .page-leave-active { transition: opacity var(--dur-1) ease; }
 .page-enter-from { opacity: 0; transform: translateY(4px); }
 .page-leave-to { opacity: 0; }
 
 /* ---------- Reduced motion ---------- */
-/* Users who ask the OS for less motion get an effectively static UI: progress
-   fills snap, overlays appear without travel, the aurora stands still. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

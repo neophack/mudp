@@ -6,22 +6,30 @@
         :placeholder="tt('action.searchContainers')"
         prefix-icon="Search"
         clearable
-        style="width: 240px"
+        style="width: 220px"
       />
-      <el-button v-if="canMutate()" type="primary" @click="createVisible = true">{{ tt("action.newContainer") }}</el-button>
-      <!-- State filter pills, pushed right. Counts come from the full list so they stay stable. -->
-      <div class="filter-bar">
+      <el-select v-if="isAdmin() && ownerOptions.length > 1" v-model="ownerFilter" clearable :placeholder="tt('containers.colOwner')" style="width: 130px">
+        <el-option v-for="o in ownerOptions" :key="o" :value="o" :label="displayNameForUsername(o) || o" />
+      </el-select>
+      <el-select v-model="gpuFilter" style="width: 120px">
+        <el-option value="all" :label="tt('common.gpu') + ': ' + tt('containers.filterAll')" />
+        <el-option value="yes" :label="tt('common.gpu') + ': ' + tt('common.yes')" />
+        <el-option value="no" :label="tt('common.gpu') + ': ' + tt('common.no')" />
+      </el-select>
+      <el-button v-if="canMutate()" type="primary" @click="createVisible = true">
+        <el-icon style="margin-right: 4px"><Plus /></el-icon>{{ tt("action.newContainer") }}
+      </el-button>
+      <div class="filter-pills" style="margin-left: auto">
         <button
           v-for="f in filters"
           :key="f.key"
-          class="pill"
+          class="filter-pill"
           :class="{ active: s.containerFilter === f.key }"
           @click="s.containerFilter = f.key"
         >{{ f.label }} <span class="pill-count">{{ f.n }}</span></button>
       </div>
     </div>
 
-    <!-- Batch toolbar appears when one or more containers are selected. -->
     <div v-if="selected.size > 0" class="batch-bar">
       <span class="batch-count">{{ tt("containers.selectedN", { n: selected.size }) }}</span>
       <div v-if="canMutate()" class="batch-actions">
@@ -33,12 +41,10 @@
       </div>
     </div>
 
-    <!-- A failed list fetch must not masquerade as "no containers": say so
-         and offer a retry instead of rendering an empty table. -->
     <div v-if="s.sectionErrors.containers" class="card">
       <div class="error-box">
-        ✗ {{ tt("containers.loadFailed") }}
-        <el-button size="small" style="margin-left: 12px" @click="retryLoad">{{ tt("common.retry") }}</el-button>
+        <span>✗ {{ tt("containers.loadFailed") }}</span>
+        <el-button size="small" @click="retryLoad">{{ tt("common.retry") }}</el-button>
       </div>
     </div>
 
@@ -53,11 +59,13 @@
         @selection-change="onSelectionChange"
         @row-click="onRowClick"
       >
-        <el-table-column v-if="canMutate() && !s.isMobile" type="selection" width="36" :selectable="() => true" reserve-selection />
-        <el-table-column :label="tt('containers.colContainer')" :min-width="s.isMobile ? 150 : 200">
+        <el-table-column v-if="canMutate() && !s.isMobile" type="selection" width="38" :selectable="() => true" reserve-selection />
+        <el-table-column :label="tt('containers.colContainer')" :min-width="s.isMobile ? 150 : 220">
           <template #default="{ row }">
-            <div class="primary-line" :title="row.name || row.fullName">
-              {{ row.name || row.fullName }}
+            <div class="ctr-name-row">
+              <button type="button" class="ctr-name-btn ellipsis" :title="row.name || row.fullName" @click.stop="open('inspect', row)">
+                {{ row.name || row.fullName }}
+              </button>
               <el-tag v-if="row.forwarded" size="small" type="info" :title="tt('containers.forwardBadgeTitle')">{{ tt("containers.forwardBadge") }}</el-tag>
             </div>
             <div class="secondary-line port-line" :title="portsTitle(row)">
@@ -72,51 +80,76 @@
             </div>
           </template>
         </el-table-column>
-        <el-table-column v-if="isAdmin() && !s.isMobile" :label="tt('containers.colOwner')" width="110">
+        <el-table-column v-if="isAdmin() && !s.isMobile" :label="tt('containers.colOwner')" width="115">
           <template #default="{ row }">
             <span class="primary-line" :title="displayNameForUsername(row.owner)">{{ displayNameForUsername(row.owner) || "—" }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="tt('containers.colStatus')" :width="s.isMobile ? 92 : 185">
+        <el-table-column :label="tt('containers.colStatus')" :width="s.isMobile ? 96 : 185">
           <template #default="{ row }">
             <el-tag size="small" :type="stateTag(row)" :title="row.status || stateLabel(row)">
               <span class="tag-dot"></span>{{ s.isMobile ? stateLabel(row) : (row.status || stateLabel(row)) }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column v-if="!s.isMobile" :label="tt('containers.colImage')" min-width="140">
-          <template #default="{ row }"><span class="secondary-line" :title="row.image || row.Image">{{ row.image || row.Image || "—" }}</span></template>
+        <el-table-column v-if="!s.isMobile" :label="tt('containers.colImage')" min-width="150">
+          <template #default="{ row }"><span class="secondary-line mono" :title="row.image || row.Image">{{ row.image || row.Image || "—" }}</span></template>
         </el-table-column>
-        <el-table-column v-if="!s.isMobile" :label="tt('containers.colResources')" width="160">
+        <el-table-column v-if="!s.isMobile" :label="tt('containers.colResources')" width="165">
           <template #default="{ row }">
-            <div class="secondary-line">{{ tt("containers.memDisk", { mem: num(row.memoryMb).toFixed(0), disk: num(row.diskMb).toFixed(0) }) }}</div>
+            <div class="secondary-line tabular">{{ tt("containers.memDisk", { mem: num(row.memoryMb).toFixed(0), disk: num(row.diskMb).toFixed(0) }) }}</div>
             <div class="secondary-line">{{ tt("containers.gpuLine", { gpu: row.gpu || "none" }) }}</div>
           </template>
         </el-table-column>
-        <!-- Icon-only actions on a single line; the fixed column is sized from
-             the widest action set on screen (a running row carries the most). -->
-        <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" :width="actionsColWidth" fixed="right" class-name="actions-col">
+        <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="230" fixed="right" class-name="actions-col">
           <template #default="{ row }">
-            <div class="row-actions">
+            <div class="ctr-actions">
               <el-button
-                v-for="a in rowActions(row)"
-                :key="a.key"
-                link
-                class="row-action-btn"
-                :class="[a.tone ? a.tone + '-text' : '', a.danger ? 'danger-text' : '']"
-                :icon="a.icon"
-                :disabled="a.disabled"
-                :title="a.label"
-                :aria-label="a.label"
-                @click="runRowAction(a, row)"
-              />
+                v-if="canMutate() && row.state !== 'running'"
+                size="small"
+                type="success"
+                plain
+                :disabled="pending(row, 'start')"
+                @click.stop="action(row, 'start')"
+              >{{ tt("containers.actStart") }}</el-button>
+              <el-button
+                v-else-if="canMutate()"
+                size="small"
+                type="warning"
+                plain
+                :disabled="pending(row, 'stop')"
+                @click.stop="action(row, 'stop')"
+              >{{ tt("containers.actStop") }}</el-button>
+
+              <el-button
+                v-if="row.state === 'running' && canMutate()"
+                size="small"
+                @click.stop="open('terminal', row)"
+              >{{ tt("containers.actConsole") }}</el-button>
+              <el-button
+                v-else
+                size="small"
+                @click.stop="open('logs', row)"
+              >{{ tt("containers.actLogs") }}</el-button>
+
+              <el-dropdown trigger="click" @command="(cmd) => runDropdown(cmd, row)">
+                <el-button size="small" class="more-btn" :title="tt('common.actions')" @click.stop>
+                  <el-icon><MoreFilled /></el-icon>
+                </el-button>
+                <template #dropdown>
+                  <el-dropdown-menu>
+                    <el-dropdown-item v-for="item in overflowActions(row)" :key="item.key" :command="item.key" :disabled="item.disabled" :divided="item.danger">
+                      <span :class="{ 'danger-text': item.danger }">{{ item.label }}</span>
+                    </el-dropdown-item>
+                  </el-dropdown-menu>
+                </template>
+              </el-dropdown>
             </div>
           </template>
         </el-table-column>
       </el-table>
     </div>
 
-    <!-- Phone-width rows: tap a row to get every action in a bottom sheet. -->
     <action-sheet
       v-model:visible="sheet.visible"
       :title="sheet.row?.name || sheet.row?.fullName || ''"
@@ -148,7 +181,6 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "@/api";
 import { store, refreshSection, isAdmin, canMutate, displayNameForUsername } from "@/store";
 import { tt, errText } from "@/i18n";
-import { actionsWidth } from "@/rowActions";
 import ActionSheet from "@/components/ActionSheet.vue";
 import CreateDialog from "@/components/container/CreateDialog.vue";
 import LogsDialog from "@/components/container/LogsDialog.vue";
@@ -167,6 +199,8 @@ export default {
   data() {
     return {
       s: store,
+      ownerFilter: "",
+      gpuFilter: "all",
       selected: new Set(),
       createVisible: false,
       logs: { visible: false, id: "", title: "" },
@@ -179,6 +213,10 @@ export default {
     };
   },
   computed: {
+    ownerOptions() {
+      const set = new Set((store.containers || []).map((c) => c.owner).filter(Boolean));
+      return [...set].sort();
+    },
     byState() {
       const f = store.containerFilter || "all";
       const list = store.containers || [];
@@ -199,25 +237,19 @@ export default {
     sheetItems() {
       return this.rowActions(this.sheet.row);
     },
-    // Ten icons at most (a running container); size the fixed column to the
-    // widest set actually rendered so the icons never wrap onto a second line.
-    // rowActions builds an array + i18n lookups, but its length only varies
-    // with the row's state — one representative row per state is enough,
-    // instead of rebuilding every row's actions on each poll.
-    actionsColWidth() {
-      let n = 0;
-      const seen = new Set();
-      for (const row of this.filtered) {
-        if (seen.has(row.state)) continue;
-        seen.add(row.state);
-        n = Math.max(n, this.rowActions(row).length);
-      }
-      return actionsWidth(n);
-    },
     filtered() {
+      let list = this.byState;
+      if (this.ownerFilter) {
+        list = list.filter((c) => c.owner === this.ownerFilter);
+      }
+      if (this.gpuFilter === "yes") {
+        list = list.filter((c) => c.gpu && c.gpu !== "none");
+      } else if (this.gpuFilter === "no") {
+        list = list.filter((c) => !c.gpu || c.gpu === "none");
+      }
       const q = (store.search || "").trim().toLowerCase();
-      if (!q) return this.byState;
-      return this.byState.filter(
+      if (!q) return list;
+      return list.filter(
         (c) =>
           (c.name || c.fullName || "").toLowerCase().includes(q) ||
           (c.image || "").toLowerCase().includes(q)
@@ -257,19 +289,13 @@ export default {
       if (c.state === "paused") return tt("containers.paused");
       return tt("containers.stopped");
     },
-    // Clickable access links for every reachable container port, built by the
-    // backend (a port with an HTTPS forward already carries only its https
-    // link). Docker on Linux binds to 0.0.0.0 so the backend URL contains
-    // 127.0.0.1; replace it with the hostname the browser is connected to.
     portLinks(c) {
       const fixUrl = (url) => url ? url.replace(/^(https?:\/\/)(127\.0\.0\.1|0\.0\.0\.0|::1|localhost)(:\d+)/, `$1${location.hostname}$3`) : url;
       return (c.portLinks || []).map((l) => ({ url: fixUrl(l.url), text: `${l.port}${l.tls ? " 🔒" : ""} ↗` }));
     },
-    // The published port mappings, as Docker reports them.
     portText(c) {
       return (c.ports || []).join(", ");
     },
-    // Plain-text version of the port line for its hover tooltip.
     portsTitle(c) {
       return [this.portLinks(c).map((l) => l.text).join(", "), this.portText(c)].filter(Boolean).join(" · ");
     },
@@ -280,41 +306,64 @@ export default {
       if (!store.isMobile) return;
       this.sheet = { visible: true, row };
     },
-    // One action list per row, shared by the desktop icon column and the phone
-    // action sheet so the two surfaces can never drift apart.
+    overflowActions(r) {
+      const shownPrimary = new Set();
+      if (r.state === "running" && canMutate()) shownPrimary.add("terminal");
+      else shownPrimary.add("logs");
+      if (canMutate()) {
+        shownPrimary.add(r.state !== "running" ? "start" : "stop");
+      }
+      return this.rowActions(r).filter((a) => !shownPrimary.has(a.key));
+    },
     rowActions(r) {
       if (!r) return [];
       const running = r.state === "running";
       const paused = r.state === "paused";
+      const mutable = canMutate();
       const items = [
         { key: "logs", label: tt("containers.actLogs"), icon: "Document" },
-        { key: "start", label: tt("containers.actStart"), icon: "VideoPlay", tone: "ok", disabled: running || this.pending(r, "start") },
-        { key: "stop", label: tt("containers.actStop"), icon: "SwitchButton", tone: "warn", disabled: (!running && !paused) || this.pending(r, "stop") },
-        { key: "restart", label: tt("containers.actRestart"), icon: "Refresh", disabled: (!running && !paused) || this.pending(r, "restart") },
       ];
-      if (running) items.push({ key: "pause", label: tt("containers.actPause"), icon: "VideoPause", tone: "warn", disabled: this.pending(r, "pause") });
-      if (paused) items.push({ key: "unpause", label: tt("containers.actUnpause"), icon: "VideoPlay", tone: "ok", disabled: this.pending(r, "unpause") });
+      if (mutable) {
+        items.push(
+          { key: "start", label: tt("containers.actStart"), icon: "VideoPlay", tone: "ok", disabled: running || this.pending(r, "start") },
+          { key: "stop", label: tt("containers.actStop"), icon: "SwitchButton", tone: "warn", disabled: (!running && !paused) || this.pending(r, "stop") },
+          { key: "restart", label: tt("containers.actRestart"), icon: "Refresh", disabled: (!running && !paused) || this.pending(r, "restart") },
+        );
+        if (running) items.push({ key: "pause", label: tt("containers.actPause"), icon: "VideoPause", tone: "warn", disabled: this.pending(r, "pause") });
+        if (paused) items.push({ key: "unpause", label: tt("containers.actUnpause"), icon: "VideoPlay", tone: "ok", disabled: this.pending(r, "unpause") });
+      }
       items.push({ key: "files", label: tt("containers.actFiles"), icon: "FolderOpened" });
       if (running) {
-        items.push({ key: "terminal", label: tt("containers.actConsole"), icon: "Monitor" });
+        if (mutable) items.push({ key: "terminal", label: tt("containers.actConsole"), icon: "Monitor" });
         items.push({ key: "stats", label: tt("containers.actStats"), icon: "DataLine" });
       }
       items.push({ key: "inspect", label: tt("containers.actDetails"), icon: "InfoFilled" });
-      items.push({ key: "remove", label: tt("containers.actDelete"), icon: "Delete", danger: true, disabled: this.pending(r, "remove") });
+      if (mutable) {
+        items.push({ key: "remove", label: tt("containers.actDelete"), icon: "Delete", danger: true, disabled: this.pending(r, "remove") });
+      }
       return items;
+    },
+    runDropdown(cmd, row) {
+      if (["start", "stop", "restart", "pause", "unpause", "remove"].includes(cmd)) {
+        this.action(row, cmd);
+      } else {
+        this.open(cmd, row);
+      }
     },
     runRowAction(item, row) {
       if (!row) return;
-      if (["start", "stop", "restart", "pause", "unpause", "remove"].includes(item.key)) {
-        this.action(row, item.key);
-      } else {
-        this.open(item.key, row);
-      }
+      this.runDropdown(item.key, row);
     },
     onSheetSelect(item) {
       const row = this.sheet.row;
       this.sheet.visible = false;
       this.runRowAction(item, row);
+    },
+    openToolFromDetails({ kind, id, title }) {
+      if (kind === "logs") this.logs = { visible: true, id, title };
+      else if (kind === "terminal") this.term = { visible: true, id, title };
+      else if (kind === "stats") this.stats = { visible: true, id, title };
+      else if (kind === "files") this.files = { visible: true, id, title };
     },
     open(kind, row) {
       const id = row.id;
@@ -388,34 +437,25 @@ export default {
 </script>
 
 <style scoped>
-.filter-bar { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
-.pill {
-  border: 1px solid var(--line);
-  background: var(--card);
-  border-radius: 16px;
-  padding: 5px 14px;
-  font-size: 12.5px;
+.ctr-name-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.ctr-name-btn {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
   cursor: pointer;
-  color: var(--muted);
+  text-align: left;
+  min-width: 0;
 }
-.pill.active { border-color: var(--brand); color: var(--brand); background: var(--brand-tint); }
-.pill-count { opacity: 0.7; margin-left: 4px; }
-.batch-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px 14px;
-  background: var(--brand-tint);
-  border: 1px solid var(--brand-tint-line);
-  border-radius: 10px;
-  padding: 8px 14px;
-}
-.batch-actions { display: flex; flex-wrap: wrap; gap: 6px; }
-.batch-actions .el-button { margin-left: 0; }
-.batch-count { font-weight: 600; color: var(--brand); font-size: 13px; }
-.port-link { color: var(--brand); }
+.ctr-name-btn:hover { color: var(--brand); text-decoration: underline; }
+.ctr-actions { display: flex; align-items: center; gap: 6px; }
+.ctr-actions .el-button { margin-left: 0; }
+.more-btn { padding: 0 7px; }
+.port-link { color: var(--brand); text-decoration: none; }
+.port-link:hover { text-decoration: underline; }
 .sep { margin: 0 4px; color: var(--muted); }
-.ok-text { color: var(--ok) !important; }
 .tag-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; }
 .sheet-meta { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 12px; }
 .sheet-meta-line { color: var(--muted); font-size: 12px; word-break: break-word; }

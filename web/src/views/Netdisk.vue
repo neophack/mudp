@@ -3,146 +3,190 @@
     <div
       class="card netdisk-card"
       :class="{ 'drag-over': dragging }"
-      @dragover.prevent="dragging = true"
-      @dragleave="dragging = false"
+      @dragenter.prevent="onDragEnter"
+      @dragover.prevent
+      @dragleave.prevent="onDragLeave"
       @drop.prevent="onDrop"
     >
+      <div v-if="dragging" class="drop-curtain" aria-hidden="true">
+        <div class="drop-curtain-box">
+          <el-icon :size="28"><Upload /></el-icon>
+          <span>{{ tt("netdisk.upload") }}</span>
+        </div>
+      </div>
+
+      <!-- Row 1: Disk switcher + counts + primary actions -->
       <div class="netdisk-toolbar">
         <div class="netdisk-title">
-          <!-- netdisk (primary SSD) / backup (slow mirror) / shareddisk (one
-               pool per group) each keep their own browsing context. -->
-          <div class="netdisk-mode-toggle" role="tablist">
-            <button class="netdisk-mode-btn" :class="{ active: mode === 'netdisk' }" role="tab" @click="switchMode('netdisk')">{{ tt("netdisk.modeNetdisk") }}</button>
-            <button v-if="backupConfigured" class="netdisk-mode-btn" :class="{ active: mode === 'backup' }" role="tab" @click="switchMode('backup')">{{ tt("netdisk.modeBackup") }}</button>
-            <button v-if="sharedDiskConfigured" class="netdisk-mode-btn" :class="{ active: mode === 'shareddisk' }" role="tab" @click="switchMode('shareddisk')">{{ tt("netdisk.modeSharedDisk") }}</button>
+          <div class="filter-pills" role="tablist">
+            <button class="filter-pill" :class="{ active: mode === 'netdisk' }" role="tab" @click="switchMode('netdisk')">{{ tt("netdisk.modeNetdisk") }}</button>
+            <button v-if="backupConfigured" class="filter-pill" :class="{ active: mode === 'backup' }" role="tab" @click="switchMode('backup')">{{ tt("netdisk.modeBackup") }}</button>
+            <button v-if="sharedDiskConfigured" class="filter-pill" :class="{ active: mode === 'shareddisk' }" role="tab" @click="switchMode('shareddisk')">{{ tt("netdisk.modeSharedDisk") }}</button>
           </div>
-          <span class="netdisk-count">{{ tt("netdisk.counts", { folders: folderCount, files: fileCount }) }}</span>
+          <span class="netdisk-count tabular">{{ tt("netdisk.counts", { folders: folderCount, files: fileCount }) }}</span>
         </div>
+
         <div class="netdisk-actions">
-          <el-button size="small" @click="goUp">{{ tt("netdisk.up") }}</el-button>
-          <el-button v-if="canMkdir" size="small" @click="mkdir">{{ tt("netdisk.newFolder") }}</el-button>
-          <!-- Upload and Folder-upload are netdisk-only: the backup disk is a
-               mirror target and the shared disk has no upload surface of its
-               own — files reach it via copy/move. -->
+          <el-button size="small" :disabled="!path" @click="goUp">{{ tt("netdisk.up") }}</el-button>
+          <el-button v-if="canMkdir" size="small" @click="mkdir">
+            <el-icon style="margin-right: 4px"><FolderAdd /></el-icon>{{ tt("netdisk.newFolder") }}
+          </el-button>
           <template v-if="canMutate() && mode === 'netdisk'">
-            <el-button size="small" type="primary" plain @click="pickFiles">{{ tt("netdisk.upload") }}</el-button>
+            <el-button v-if="backupConfigured" size="small" :loading="backingUp" @click="triggerBackup">
+              {{ tt("jobs.backup") }}
+            </el-button>
+            <el-button size="small" type="primary" @click="pickFiles">
+              <el-icon style="margin-right: 4px"><Upload /></el-icon>{{ tt("netdisk.upload") }}
+            </el-button>
             <el-button size="small" type="primary" plain @click="pickFolder">{{ tt("netdisk.folder") }}</el-button>
             <input ref="filePicker" type="file" multiple hidden @change="onFilesPicked" />
             <input ref="folderPicker" type="file" webkitdirectory directory multiple hidden @change="onFilesPicked" />
           </template>
-          <template v-if="canMutate() && selection.length">
-            <el-button size="small" type="danger" plain :disabled="!allOwn" :title="!allOwn ? tt('netdisk.batchMixedForeign') : ''" @click="batchDelete">{{ tt("netdisk.deleteN", { n: selection.length }) }}</el-button>
+        </div>
+      </div>
+
+      <!-- Mode tabs for netdisk (Files / My Links / All Links) -->
+      <el-tabs v-if="mode === 'netdisk'" v-model="activeTab" class="page-tabs netdisk-tabs">
+        <el-tab-pane :label="tt('netdisk.allFiles')" name="files" />
+        <el-tab-pane :label="`${tt('netdisk.externalLinks')} (${shares.length})`" name="myLinks" />
+        <el-tab-pane v-if="isAdmin()" :label="`${tt('netdisk.allExternalLinks')} (${adminShares.length})`" name="allLinks" />
+      </el-tabs>
+
+      <!-- Files tab (or backup/shareddisk mode) -->
+      <template v-if="mode !== 'netdisk' || activeTab === 'files'">
+        <div v-if="canMutate() && selection.length" class="batch-bar netdisk-batch-bar">
+          <span class="batch-count">{{ tt("containers.selectedN", { n: selection.length }) }}</span>
+          <div class="batch-actions">
             <el-button size="small" @click="batchCopyMove(false)">{{ tt("netdisk.copyN", { n: selection.length }) }}</el-button>
             <el-button size="small" :disabled="!allOwn" :title="!allOwn ? tt('netdisk.batchMixedForeign') : ''" @click="batchCopyMove(true)">{{ tt("netdisk.moveN", { n: selection.length }) }}</el-button>
             <el-button v-if="mode === 'netdisk'" size="small" @click="batchShare">{{ tt("netdisk.shareN", { n: selection.length }) }}</el-button>
             <el-button v-if="mode !== 'shareddisk'" size="small" type="primary" plain @click="batchDownload">{{ tt("netdisk.downloadN", { n: selection.length }) }}</el-button>
-          </template>
+            <el-button size="small" type="danger" plain :disabled="!allOwn" :title="!allOwn ? tt('netdisk.batchMixedForeign') : ''" @click="batchDelete">{{ tt("netdisk.deleteN", { n: selection.length }) }}</el-button>
+            <el-button link size="small" @click="clearSelection">{{ tt("common.cancel") }}</el-button>
+          </div>
         </div>
-      </div>
 
-      <div v-if="mode === 'backup' && backupWarning" class="netdisk-hint warn">{{ backupWarning }}</div>
-      <div v-if="mode === 'shareddisk'" class="netdisk-hint">{{ tt("netdisk.sharedDiskHint") }}</div>
+        <div v-if="mode === 'backup' && backupWarning" class="netdisk-hint warn">{{ backupWarning }}</div>
+        <div v-if="mode === 'shareddisk'" class="netdisk-hint">{{ tt("netdisk.sharedDiskHint") }}</div>
 
-      <div class="netdisk-pathbar">
-        <!-- VSCode-style back/forward through the visited folders; the line
-             spans disks too, so going back can also return to the previous
-             disk's folder. -->
-        <div class="netdisk-nav">
-          <el-button size="small" :disabled="!canBack" :title="tt('netdisk.navBack')" :aria-label="tt('netdisk.navBack')" @click="goBack"><v-icon name="nav-back" :size="15" /></el-button>
-          <el-button size="small" :disabled="!canForward" :title="tt('netdisk.navForward')" :aria-label="tt('netdisk.navForward')" @click="goForward"><v-icon name="nav-forward" :size="15" /></el-button>
-        </div>
-        <div class="netdisk-crumbs">
-          <el-button link size="small" @click="navigate('')">{{ tt("netdisk.allFiles") }}</el-button>
-          <template v-for="(crumb, i) in crumbs" :key="i">
-            <span class="crumb-sep">/</span>
-            <el-button link size="small" @click="navigate(crumb.path)">{{ crumb.name }}</el-button>
-          </template>
-        </div>
-        <div class="netdisk-used" v-html="quotaHtml"></div>
-        <div class="netdisk-sort">
-          <el-radio-group v-model="sortKey" size="small" @change="onSortChange">
-            <el-radio-button value="name">{{ tt("netdisk.sortName") }}</el-radio-button>
-            <el-radio-button value="time">{{ tt("netdisk.sortTime") }}</el-radio-button>
-          </el-radio-group>
-          <el-button size="small" :title="sortDirTitle" :aria-label="sortDirTitle" @click="toggleSortDir">
-            <v-icon :name="sortDir === 'asc' ? 'sort-asc' : 'sort-desc'" :size="15" />
-          </el-button>
-        </div>
-      </div>
+        <!-- Row 2: Pathbar + Quota + Sort -->
+        <div class="netdisk-pathbar">
+          <div class="netdisk-nav">
+            <el-button size="small" :disabled="!canBack" :title="tt('netdisk.navBack')" :aria-label="tt('netdisk.navBack')" @click="goBack"><v-icon name="nav-back" :size="15" /></el-button>
+            <el-button size="small" :disabled="!canForward" :title="tt('netdisk.navForward')" :aria-label="tt('netdisk.navForward')" @click="goForward"><v-icon name="nav-forward" :size="15" /></el-button>
+          </div>
+          <div class="netdisk-crumbs">
+            <el-button link size="small" @click="navigate('')">{{ tt("netdisk.allFiles") }}</el-button>
+            <template v-for="(crumb, i) in crumbs" :key="i">
+              <span class="crumb-sep">/</span>
+              <el-button link size="small" @click="navigate(crumb.path)">{{ crumb.name }}</el-button>
+            </template>
+          </div>
 
-      <el-alert v-if="truncated" type="warning" :closable="false" style="margin-bottom: 10px" :title="tt('netdisk.truncatedHint', { n: items.length })" />
-      <el-table
-        ref="table"
-        v-loading="loading"
-        :data="pagedItems"
-        size="small"
-        :empty-text="tt('netdisk.noFiles')"
-        row-key="path"
-        :row-class-name="s.isMobile ? 'row-tappable' : ''"
-        @selection-change="onSelectionChange"
-        @row-click="onRowClick"
-      >
-        <el-table-column v-if="canMutate() && !s.isMobile" type="selection" width="40" reserve-selection />
-        <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 280">
-          <template #default="{ row }">
-            <div class="netdisk-file">
-              <span class="netdisk-icon" v-html="iconSvg(row)"></span>
-              <div class="netdisk-file-text">
-                <!-- Phone: the name is plain text — the whole row is the tap
-                     target, split at the row's midpoint (onRowClick): taps
-                     left of it open the item, taps right of it pop the
-                     action sheet. -->
-                <div v-if="s.isMobile" class="primary-line name-link name-mobile" :title="row.name">{{ row.name }}</div>
-                <el-button v-else-if="row.dir" link class="name-link" :title="row.name" @click.stop="navigate(row.path)">{{ row.name }}</el-button>
-                <el-button v-else-if="previewKind(row.name) && mode !== 'shareddisk'" link class="name-link" :title="row.name" @click.stop="openViewer(row)">{{ row.name }}</el-button>
-                <a v-else-if="!row.dir && mode !== 'shareddisk'" class="name-link ellipsis" :href="downloadHref(row)" :title="row.name" @click.stop>{{ row.name }}</a>
-                <span v-else class="name-link ellipsis" :title="row.name">{{ row.name }}</span>
-                <div class="netdisk-file-meta">{{ row.dir ? "-" : fmtBytes(row.size) }} · {{ fmtDate(row.modTime) }}</div>
+          <div class="netdisk-used tabular">
+            <template v-if="quota && quota.totalBytes > 0">
+              <span>{{ fmtBytes(quota.usedBytes || 0) }} / {{ fmtBytes(quota.totalBytes) }}</span>
+              <span class="quota-bar"><span :style="{ width: quotaPct + '%' }"></span></span>
+              <span>{{ quotaPct }}%</span>
+            </template>
+            <template v-else-if="quota && quota.diskFreeBytes != null">
+              <span>{{ fmtBytes(quota.usedBytes || 0) }} · {{ fmtBytes(quota.diskFreeBytes) }}</span>
+            </template>
+            <template v-else>
+              <span>{{ fmtBytes(quota?.usedBytes || 0) }}</span>
+            </template>
+            <span v-if="quota?.usedEstimating" class="hint" style="margin-left: 4px">{{ tt("netdisk.estimating") }}</span>
+          </div>
+
+          <div class="netdisk-sort">
+            <el-input v-model="searchQuery" size="small" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 150px" @input="page = 1" />
+            <el-radio-group v-model="sortKey" size="small" @change="onSortChange">
+              <el-radio-button value="name">{{ tt("netdisk.sortName") }}</el-radio-button>
+              <el-radio-button value="time">{{ tt("netdisk.sortTime") }}</el-radio-button>
+            </el-radio-group>
+            <el-button size="small" :title="sortDirTitle" :aria-label="sortDirTitle" @click="toggleSortDir">
+              <v-icon :name="sortDir === 'asc' ? 'sort-asc' : 'sort-desc'" :size="15" />
+            </el-button>
+          </div>
+        </div>
+
+        <div class="filter-pills" style="margin-bottom: 10px">
+          <button
+            v-for="f in typeFilters"
+            :key="f.key"
+            type="button"
+            class="filter-pill"
+            :class="{ active: typeFilter === f.key }"
+            @click="typeFilter = f.key; page = 1"
+          >{{ f.label }}</button>
+        </div>
+
+        <el-alert v-if="truncated" type="warning" :closable="false" style="margin-bottom: 10px" :title="tt('netdisk.truncatedHint', { n: items.length })" />
+
+        <el-table
+          ref="table"
+          v-loading="loading"
+          :data="pagedItems"
+          size="small"
+          :empty-text="tt('netdisk.noFiles')"
+          row-key="path"
+          :row-class-name="s.isMobile ? 'row-tappable' : ''"
+          @selection-change="onSelectionChange"
+          @row-click="onRowClick"
+        >
+          <el-table-column v-if="canMutate() && !s.isMobile" type="selection" width="40" reserve-selection />
+          <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 280">
+            <template #default="{ row }">
+              <div class="netdisk-file">
+                <span class="netdisk-icon" v-html="iconSvg(row)"></span>
+                <div class="netdisk-file-text">
+                  <div v-if="s.isMobile" class="primary-line name-link name-mobile" :title="row.name">{{ row.name }}</div>
+                  <el-button v-else-if="row.dir" link class="name-link" :title="row.name" @click.stop="navigate(row.path)">{{ row.name }}</el-button>
+                  <el-button v-else-if="previewKind(row.name) && mode !== 'shareddisk'" link class="name-link" :title="row.name" @click.stop="openViewer(row)">{{ row.name }}</el-button>
+                  <a v-else-if="!row.dir && mode !== 'shareddisk'" class="name-link ellipsis" :href="downloadHref(row)" :title="row.name" @click.stop>{{ row.name }}</a>
+                  <span v-else class="name-link ellipsis" :title="row.name">{{ row.name }}</span>
+                  <div class="netdisk-file-meta">{{ row.dir ? "-" : fmtBytes(row.size) }} · {{ fmtDate(row.modTime) }}</div>
+                </div>
               </div>
-            </div>
-          </template>
-        </el-table-column>
-        <el-table-column v-if="!s.isMobile" :label="tt('common.size')" width="100" class-name="netdisk-size-col" label-class-name="netdisk-size-col">
-          <template #default="{ row }">{{ row.dir ? "-" : fmtBytes(row.size) }}</template>
-        </el-table-column>
-        <el-table-column v-if="!s.isMobile" :label="tt('netdisk.colModified')" width="150" class-name="netdisk-time-col" label-class-name="netdisk-time-col">
-          <template #default="{ row }"><span :title="new Date(row.modTime).toLocaleString()">{{ fmtDate(row.modTime) }}</span></template>
-        </el-table-column>
-        <!-- Icon-only actions so every action of a row fits on one line; the
-             column is sized from the widest action set actually on screen. -->
-        <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" :width="actionsColWidth" fixed="right">
-          <template #default="{ row }">
-            <div class="row-actions">
-              <el-button
-                v-for="a in rowActions(row)"
-                :key="a.key"
-                link
-                class="row-action-btn"
-                :class="{ 'danger-text': a.danger }"
-                :icon="a.icon"
-                :title="a.label"
-                :aria-label="a.label"
-                @click="runRowAction(a, row)"
-              />
-            </div>
-          </template>
-        </el-table-column>
-      </el-table>
-      <el-pagination
-        v-if="sortedItems.length > pageSize"
-        v-model:current-page="page"
-        class="netdisk-pager"
-        size="small"
-        layout="prev, pager, next"
-        :page-size="pageSize"
-        :total="sortedItems.length"
-      />
-    </div>
+            </template>
+          </el-table-column>
+          <el-table-column v-if="!s.isMobile" :label="tt('common.size')" width="110" class-name="netdisk-size-col" label-class-name="netdisk-size-col">
+            <template #default="{ row }">{{ row.dir ? "-" : fmtBytes(row.size) }}</template>
+          </el-table-column>
+          <el-table-column v-if="!s.isMobile" :label="tt('netdisk.colModified')" width="160" class-name="netdisk-time-col" label-class-name="netdisk-time-col">
+            <template #default="{ row }"><span :title="new Date(row.modTime).toLocaleString()">{{ fmtDate(row.modTime) }}</span></template>
+          </el-table-column>
+          <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" :width="actionsColWidth" fixed="right">
+            <template #default="{ row }">
+              <div class="row-actions">
+                <el-button
+                  v-for="a in rowActions(row)"
+                  :key="a.key"
+                  link
+                  class="row-action-btn"
+                  :class="{ 'danger-text': a.danger }"
+                  :icon="a.icon"
+                  :title="a.label"
+                  :aria-label="a.label"
+                  @click="runRowAction(a, row)"
+                />
+              </div>
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-pagination
+          v-if="sortedItems.length > pageSize"
+          v-model:current-page="page"
+          class="netdisk-pager"
+          size="small"
+          layout="prev, pager, next"
+          :page-size="pageSize"
+          :total="sortedItems.length"
+        />
+      </template>
 
-    <!-- External Links cards are netdisk-only. -->
-    <template v-if="mode === 'netdisk'">
-      <div class="card">
-        <div class="card-head"><h2>{{ tt("netdisk.externalLinks") }}</h2></div>
+      <!-- My External Links tab -->
+      <template v-else-if="mode === 'netdisk' && activeTab === 'myLinks'">
         <el-table :data="shares" size="small" :empty-text="tt('netdisk.noExternalLinks')" :row-class-name="({ row }) => [row.expired ? 'row-muted' : '', s.isMobile ? 'row-tappable' : ''].join(' ')" @row-click="onShareRowClick">
           <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 180">
             <template #default="{ row }">
@@ -155,7 +199,7 @@
               <a :href="shareLink(row)" target="_blank" class="share-link ellipsis" :title="shareLink(row)" @click.stop>{{ shareLink(row) }}</a>
             </template>
           </el-table-column>
-          <el-table-column :label="tt('netdisk.colExpires')" :width="s.isMobile ? 100 : 160">
+          <el-table-column :label="tt('netdisk.colExpires')" :width="s.isMobile ? 100 : 165">
             <template #default="{ row }">
               <el-tag v-if="row.permanent" size="small">{{ tt("netdisk.permanent") }}</el-tag>
               <el-tag v-else-if="row.expired" size="small" type="danger">{{ tt("netdisk.expired") }}</el-tag>
@@ -174,14 +218,13 @@
             </template>
           </el-table-column>
         </el-table>
-      </div>
+      </template>
 
-      <div v-if="isAdmin()" class="card">
-        <div class="card-head">
-          <h2>{{ tt("netdisk.allExternalLinks") }}</h2>
-          <div class="head-actions">
-            <el-button size="small" type="danger" plain @click="deleteAdminShares">{{ tt("netdisk.deleteSelected") }}</el-button>
-          </div>
+      <!-- All External Links (Admin) tab -->
+      <template v-else-if="mode === 'netdisk' && isAdmin() && activeTab === 'allLinks'">
+        <div class="toolbar" style="margin-bottom: 10px">
+          <div class="spacer"></div>
+          <el-button size="small" type="danger" plain :disabled="!adminShareSelection.length" @click="deleteAdminShares">{{ tt("netdisk.deleteSelected") }}</el-button>
         </div>
         <el-table ref="adminSharesTable" :data="adminShares" size="small" :empty-text="tt('netdisk.noExternalLinks')" :row-class-name="({ row }) => (row.expired ? 'row-muted' : '')" @selection-change="onAdminShareSelection">
           <el-table-column type="selection" width="40" />
@@ -199,7 +242,7 @@
               <a :href="shareLink(row)" target="_blank" class="share-link ellipsis" :title="shareLink(row)">{{ shareLink(row) }}</a>
             </template>
           </el-table-column>
-          <el-table-column :label="tt('netdisk.colExpires')" :width="s.isMobile ? 100 : 160">
+          <el-table-column :label="tt('netdisk.colExpires')" :width="s.isMobile ? 100 : 165">
             <template #default="{ row }">
               <el-tag v-if="row.permanent" size="small">{{ tt("netdisk.permanent") }}</el-tag>
               <el-tag v-else-if="row.expired" size="small" type="danger">{{ tt("netdisk.expired") }}</el-tag>
@@ -210,11 +253,9 @@
             <template #default="{ row }">{{ row.hasPassword ? tt("netdisk.protected") : tt("netdisk.public") }}</template>
           </el-table-column>
         </el-table>
-      </div>
-    </template>
+      </template>
+    </div>
 
-    <!-- Phone-width rows: tap a file (or share) to get its actions in a
-         bottom sheet. -->
     <action-sheet
       v-model:visible="sheet.visible"
       :title="sheet.row?.name || ''"
@@ -273,19 +314,14 @@ import ActionSheet from "@/components/ActionSheet.vue";
 import VIcon from "@/components/VIcon.vue";
 import { previewKind } from "@/lib/preview.js";
 
-// Rows rendered at once. A listing can hold up to 5000 entries (the server
-// cap), and every el-table row carries a dozen component instances, so
-// rendering a whole big folder (typical right after a bulk upload) cost
-// hundreds of MB and stalled the page.
 const PAGE_SIZE = 100;
-
-// The sort preference outlives the view, like the sidebar collapse state.
 const SORT_STORAGE_KEY = "mudp:netdisk-sort";
+
 function loadSortPref() {
   try {
     const saved = JSON.parse(localStorage.getItem(SORT_STORAGE_KEY) || "null");
     if ((saved?.key === "name" || saved?.key === "time") && (saved?.dir === "asc" || saved?.dir === "desc")) return saved;
-  } catch { /* absent or malformed — fall through to the default */ }
+  } catch { /* fallback */ }
   return { key: "name", dir: "asc" };
 }
 
@@ -297,7 +333,10 @@ export default {
     return {
       s: store,
       mode: "netdisk",
-      // Independent browsing contexts per disk so toggling doesn't lose state.
+      activeTab: "files",
+      searchQuery: "",
+      typeFilter: "all",
+      backingUp: false,
       modeState: {
         netdisk: { path: "", selection: [] },
         backup: { path: "", selection: [] },
@@ -310,12 +349,8 @@ export default {
       sortDir: sort.dir,
       truncated: false,
       quota: null,
-      // VSCode-style location history: every navigation the user makes is
-      // appended here; back/forward walk the line without appending.
       navHistory: [],
       navIndex: -1,
-      // refreshSeq drops out-of-order responses (a slow reply for an old
-      // directory must not overwrite newer state); loading drives the table.
       loading: false,
       refreshSeq: 0,
       shares: [],
@@ -325,6 +360,7 @@ export default {
       selection: [],
       adminShareSelection: [],
       dragging: false,
+      dragDepth: 0,
       picker: { visible: false, move: false, paths: [], sourceDisk: "netdisk" },
       share: { visible: false, paths: [], name: "" },
       viewer: { visible: false, path: "", fromBackup: false },
@@ -351,22 +387,42 @@ export default {
     sortDirTitle() {
       return this.sortDir === "asc" ? tt("netdisk.sortAsc") : tt("netdisk.sortDesc");
     },
+    quotaPct() {
+      const q = this.quota;
+      if (!q || !q.totalBytes) return 0;
+      return Math.min(100, Math.round(((q.usedBytes || 0) / q.totalBytes) * 100));
+    },
+    typeFilters() {
+      return [
+        { key: "all", label: tt("netdisk.typeAll") },
+        { key: "dirs", label: tt("netdisk.typeFolders") },
+        { key: "images", label: tt("netdisk.typeImages") },
+        { key: "videos", label: tt("netdisk.typeVideos") },
+        { key: "docs", label: tt("netdisk.typeDocs") },
+      ];
+    },
     sortedItems() {
       const sign = this.sortDir === "desc" ? -1 : 1;
       const byName = (a, b) => String(a.name || "").localeCompare(String(b.name || ""), undefined, { numeric: true, sensitivity: "base" });
-      // modTime arrives as an RFC3339 string; unparseable values sort as 0.
       const byTime = (a, b) => (Date.parse(a.modTime) || 0) - (Date.parse(b.modTime) || 0);
-      // Folders always group above files; the chosen key orders within a group
-      // (name sorts break time ties, so the order stays stable).
-      return [...(this.items || [])].sort((a, b) => {
+      const q = (this.searchQuery || "").trim().toLowerCase();
+      const filtered = (this.items || []).filter((it) => {
+        if (q && !String(it.name || "").toLowerCase().includes(q)) return false;
+        if (this.typeFilter === "dirs") return !!it.dir;
+        if (this.typeFilter === "images") return !it.dir && previewKind(it.name) === "image";
+        if (this.typeFilter === "videos") return !it.dir && previewKind(it.name) === "video";
+        if (this.typeFilter === "docs") {
+          const k = previewKind(it.name);
+          return !it.dir && ["pdf", "markdown", "text", "json", "csv", "docx", "xlsx"].includes(k);
+        }
+        return true;
+      });
+      return filtered.sort((a, b) => {
         if (a.dir !== b.dir) return a.dir ? -1 : 1;
         if (this.sortKey === "time") return sign * byTime(a, b) || byName(a, b);
         return sign * byName(a, b);
       });
     },
-    // Every video of the open folder in listing order (not just the visible
-    // page), fed to the viewer so the player's ⏮/⏭ buttons can play through
-    // the whole folder.
     videoPlaylist() {
       return this.sortedItems.filter((f) => !f.dir && previewKind(f.name) === "video").map((f) => f.path);
     },
@@ -382,11 +438,6 @@ export default {
     sheetItems() {
       return this.rowActions(this.sheet.row);
     },
-    // Seven icon buttons at most (download/copy-path/rename/copy/move/share/
-    // delete); size the fixed column to the widest set on screen so nothing
-    // wraps or clips. The count only varies with the mode and, on the shared
-    // disk, whether the row belongs to the caller — one representative row per
-    // kind suffices.
     actionsColWidth() {
       let n = 0;
       const seen = new Set();
@@ -414,7 +465,6 @@ export default {
       }
       return out;
     },
-    // A regular user may only mkdir inside their own shared-disk subfolder.
     canMkdir() {
       if (!canMutate()) return false;
       if (this.mode !== "shareddisk") return true;
@@ -424,33 +474,13 @@ export default {
       const segs = (this.path || "").split("/").filter(Boolean);
       return segs.length > 0 && segs[0] === own;
     },
-    // On the shared disk a selection that mixes other members' rows disables
-    // batch delete/move (copy stays available everywhere).
     allOwn() {
       if (this.mode !== "shareddisk" || isAdmin()) return true;
       const own = this.ownFolder;
       return this.selection.every((p) => own && (p || "").split("/")[0] === own);
     },
-    quotaHtml() {
-      const q = this.quota;
-      if (!q) return tt("netdisk.usedN", { used: "0 B" });
-      const used = q.usedBytes || 0;
-      const estimating = q.usedEstimating ? ` <span class="hint">${tt("netdisk.estimating")}</span>` : "";
-      if (q.totalBytes > 0) {
-        const pct = Math.min(100, Math.round((used / q.totalBytes) * 100));
-        return `${tt("netdisk.usedOfTotal", { used: fmtBytes(used), total: fmtBytes(q.totalBytes) })} <span class="quota-bar"><span style="width:${pct}%"></span></span> ${pct}%${estimating}`;
-      }
-      if (q.diskFreeBytes != null) {
-        return `${tt("netdisk.usedFree", { used: fmtBytes(used), free: fmtBytes(q.diskFreeBytes) })}${estimating}`;
-      }
-      return `${tt("netdisk.usedN", { used: fmtBytes(used) })}${estimating}`;
-    },
   },
   mounted() {
-    // The central refresh loop (refresh.js) drives this view's periodic and
-    // on-arrival refreshes through the route hook; the upload overlay is a
-    // plain div, not an Element overlay, so the loop's dialog guard can't see
-    // it — keep the view's own upload guard inside the hook.
     registerRouteRefresh("netdisk", () => {
       if (!isUploading()) this.refresh();
     });
@@ -467,8 +497,6 @@ export default {
     displayNameForUsername,
     previewKind,
     fmtBytes,
-    // File-type icon per extension (folder, image, video, pdf, …); unknown
-    // extensions render the generic page in the default brand color.
     iconSvg(row) {
       return fileIconSvg(row.name, row.dir);
     },
@@ -478,9 +506,19 @@ export default {
       const pad = (n) => String(n).padStart(2, "0");
       return `${d.toLocaleDateString()} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
     },
+    async triggerBackup() {
+      if (this.backingUp) return;
+      this.backingUp = true;
+      try {
+        await api("/api/netdisk/backup", { method: "POST" });
+        ElMessage.success(tt("netdisk.backupStarted"));
+      } catch (err) {
+        ElMessage.error(errText(err));
+      } finally {
+        this.backingUp = false;
+      }
+    },
     async refresh() {
-      // A disk whose root was unset can leave a stale tab: fall back to the
-      // netdisk, which is always available.
       if (this.mode === "backup" && !this.backupConfigured) this.mode = "netdisk";
       if (this.mode === "shareddisk" && !this.sharedDiskConfigured) this.mode = "netdisk";
       const seq = ++this.refreshSeq;
@@ -499,10 +537,8 @@ export default {
           this.mode === "netdisk" ? api("/api/netdisk/shares").catch(() => []) : Promise.resolve([]),
           this.mode === "netdisk" && isAdmin() ? api("/api/admin/netdisk/shares").catch(() => []) : Promise.resolve([]),
         ]);
-        if (seq !== this.refreshSeq) return; // a newer navigation superseded us
+        if (seq !== this.refreshSeq) return;
         this.items = list.items || [];
-        // Stay on the current page across the periodic refresh, but never
-        // past the last one when the folder shrank.
         this.page = Math.min(this.page, Math.max(1, Math.ceil(this.items.length / PAGE_SIZE)));
         this.truncated = !!list.truncated;
         this.quota = this.mode === "backup" ? (list.quota || null) : quota;
@@ -511,9 +547,6 @@ export default {
         this.backupWarning = this.mode === "backup" && list.unavailable ? this.backupUnavailableMessage(list.message) : "";
         this.ownFolder = list.ownFolder || "";
         this.modeState[this.mode].path = list.path || "";
-        // The folder picker opens same-disk copy/move at the folder currently
-        // being browsed; publish the netdisk cursor for it (other disks start
-        // at their root).
         if (this.mode === "netdisk") store.netdisk = { ...(store.netdisk || { path: "" }), path: list.path || "" };
       } catch (err) {
         if (seq !== this.refreshSeq) return;
@@ -534,10 +567,6 @@ export default {
       if (msg.toLowerCase().includes("not configured")) return msg;
       return tt("netdisk.backupUnavailableMsg", { msg });
     },
-    // reserve-selection keeps the table's own checked set keyed by row-key
-    // across directory and disk changes, so every place that drops the local
-    // selection must clear the table's too, or stale paths linger in
-    // selection-change (and same-keyed rows on another disk show checked).
     clearSelection() {
       this.$refs.table?.clearSelection();
       this.selection = [];
@@ -547,9 +576,8 @@ export default {
       if (mode === this.mode) return;
       this.clearSelection();
       this.mode = mode;
+      this.activeTab = "files";
       this.page = 1;
-      // Disk switches are locations too — going back returns to the disk (and
-      // folder) the user just left.
       this.pushHistory(mode, this.modeState[mode].path);
       this.refresh();
     },
@@ -560,23 +588,14 @@ export default {
       this.clearSelection();
       this.refresh();
     },
-    // Append a location to the history line. Navigating after going back
-    // starts a new future (the old forward entries are dropped), like a
-    // browser; landing where we already are appends nothing.
     pushHistory(mode, path) {
       const cur = this.navHistory[this.navIndex];
       if (cur && cur.mode === mode && cur.path === path) return;
       this.navHistory = [...this.navHistory.slice(0, this.navIndex + 1), { mode, path }];
       this.navIndex = this.navHistory.length - 1;
     },
-    goBack() {
-      this.goHistory(-1);
-    },
-    goForward() {
-      this.goHistory(1);
-    },
-    // Walk the history line without appending: restore the disk and folder of
-    // the target entry exactly as it was visited.
+    goBack() { this.goHistory(-1); },
+    goForward() { this.goHistory(1); },
     goHistory(delta) {
       const loc = this.navHistory[this.navIndex + delta];
       if (!loc) return;
@@ -618,7 +637,6 @@ export default {
         ElMessage.error(errText(err));
       }
     },
-    // A regular user may only mutate shared-disk rows inside their own folder.
     isOwnSharedDiskRow(row) {
       if (isAdmin()) return true;
       const own = this.ownFolder;
@@ -630,9 +648,6 @@ export default {
     },
     onRowClick(row, _column, e) {
       if (!store.isMobile) return;
-      // The row splits at its midpoint: left half opens the item (folder
-      // navigation, preview, download), right half pops the action sheet.
-      // Rows with no open action (shared-disk files) pop from both halves.
       const open = this.openAction(row);
       if (open) {
         const rect = (e.target.closest("tr") || e.currentTarget).getBoundingClientRect();
@@ -649,10 +664,6 @@ export default {
       if (previewKind(row.name)) return () => this.openViewer(row);
       return () => this.downloadRow(row);
     },
-    // Containers bind-mount the netdisk at /workspace and the shared-disk
-    // pool at /data (dockerx/docker.go), so a row's absolute path as seen
-    // inside the containers is derivable client-side from its relative one.
-    // The backup disk is mounted into no container, so it has no such path.
     containerPath(r) {
       if (this.mode === "netdisk") return "/workspace/" + (r.path || "");
       if (this.mode === "shareddisk") return "/data/" + (r.path || "");
@@ -666,8 +677,6 @@ export default {
         ElMessage.error(tt("common.copyFailed"));
       }
     },
-    // One action list per row, shared by the desktop icon column and the
-    // phone action sheet so both surfaces can never drift apart.
     rowActions(r) {
       if (!r) return [];
       const copyPath = this.containerPath(r) ? { key: "copyPath", label: tt("netdisk.copyPath"), icon: "Link" } : null;
@@ -689,9 +698,7 @@ export default {
         }
         return items;
       }
-      const items = [
-        { key: "download", label: tt("netdisk.download"), icon: "Download" },
-      ];
+      const items = [{ key: "download", label: tt("netdisk.download"), icon: "Download" }];
       if (copyPath) items.push(copyPath);
       items.push(
         { key: "rename", label: tt("netdisk.rename"), icon: "Edit" },
@@ -738,9 +745,6 @@ export default {
     downloadRow(f) {
       window.open(this.downloadHref(f), "_blank");
     },
-    // The delete endpoints answer with per-item results ({path, error}) where
-    // some items could not be removed; surface a partial-failure warning
-    // instead of a blanket success.
     reportDeleteOutcome(res) {
       const failed = (res?.results || []).filter((r) => r.error);
       if (failed.length) {
@@ -797,14 +801,14 @@ export default {
     },
     async onPickerConfirm({ items, targetDisk, move }) {
       const sourceDisk = this.mode === "shareddisk" ? "shareddisk" : this.mode === "backup" ? "backup" : "netdisk";
-      const sameDisk = sourceDisk === targetDisk;
-      const endpoint = sameDisk
+      const useSameDiskEndpoint = sourceDisk === targetDisk && sourceDisk !== "shareddisk";
+      const endpoint = useSameDiskEndpoint
         ? (sourceDisk === "backup" ? "/api/netdisk/backup/copy" : "/api/netdisk/copy")
         : "/api/netdisk/transfer";
-      const body = sameDisk
+      const body = useSameDiskEndpoint
         ? { items, move, policy: "rename" }
         : { fromDisk: sourceDisk, toDisk: targetDisk, items, move, policy: "rename" };
-      const kind = sameDisk ? (move ? "netdisk.move" : "netdisk.copy") : "netdisk.transfer";
+      const kind = useSameDiskEndpoint ? (move ? "netdisk.move" : "netdisk.copy") : "netdisk.transfer";
       let data;
       try {
         data = await this.runWithCopyProgress(kind, items.length, () =>
@@ -825,12 +829,9 @@ export default {
       }
       this.refresh();
     },
-    // The server processes a bulk copy/move in one synchronous call, so live
-    // counts come from a fast side-channel poll of /api/tasks?all=1 (bypassing
-    // the Jobs panel's 10s visibility delay) driving the floating overlay.
     async runWithCopyProgress(kind, total, run) {
       const progress = beginLocalCopy(kind, total);
-      const startedAfter = Date.now() - 2000; // slack for client/server clock skew
+      const startedAfter = Date.now() - 2000;
       const poll = setInterval(async () => {
         try {
           const tasks = await api("/api/tasks?all=1");
@@ -838,7 +839,7 @@ export default {
             .filter((t) => t.kind === kind && Date.parse(t.startedAt) >= startedAfter)
             .sort((a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt))[0];
           if (mine) progress.update(mine.done, mine.total, mine.message, mine.unit, mine.id);
-        } catch { /* best-effort; the overlay just won't advance this tick */ }
+        } catch { /* ignore */ }
       }, 600);
       try {
         return await run();
@@ -870,8 +871,6 @@ export default {
       }
     },
     async deleteShare(s) {
-      // External links may already be shared with other people, so deleting
-      // one is confirm-worthy — same as every other destructive action here.
       try {
         await ElMessageBox.confirm(tt("netdisk.shareDeleteConfirm", { name: s.name || s.token }), tt("common.delete"), {
           confirmButtonText: tt("common.confirm"),
@@ -938,7 +937,6 @@ export default {
         location.href = urlFor(paths[0]);
         return;
       }
-      // Multiple items: download each as a separate zip/file.
       paths.forEach((p, i) => {
         setTimeout(() => {
           const a = document.createElement("a");
@@ -969,14 +967,17 @@ export default {
       await uploadFilesHandler([...e.target.files], this.path, () => this.refresh());
       e.target.value = "";
     },
-    // Drag-drop: folders are not exposed via dataTransfer.files with usable
-    // paths, so walk the drop tree via the FileSystemEntry API. The walker
-    // streams into a bounded buffer so traversal and upload run in parallel.
+    onDragEnter() {
+      this.dragDepth++;
+      this.dragging = true;
+    },
+    onDragLeave() {
+      this.dragDepth = Math.max(0, this.dragDepth - 1);
+      if (this.dragDepth === 0) this.dragging = false;
+    },
     async onDrop(e) {
+      this.dragDepth = 0;
       this.dragging = false;
-      // The upload endpoint only writes into the netdisk; dropping while
-      // browsing the backup or shared disk would silently land files under
-      // that disk's path in the netdisk, so refuse there.
       if (this.mode !== "netdisk") {
         ElMessage.error(tt("netdisk.uploadNetdiskOnly"));
         return;
@@ -994,55 +995,60 @@ export default {
 </script>
 
 <style scoped>
-.netdisk-pager { margin-top: 10px; justify-content: flex-end; }
-.netdisk-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.netdisk-card { position: relative; }
+.drop-curtain {
+  position: absolute;
+  inset: 8px;
+  z-index: 20;
+  background: color-mix(in srgb, var(--brand-tint) 85%, var(--card));
+  border: 2px dashed var(--brand);
+  border-radius: var(--radius-card);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+.drop-curtain-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--brand);
+  font-weight: 650;
+  font-size: 15px;
+}
+.netdisk-pager { margin-top: 12px; justify-content: flex-end; }
+.netdisk-toolbar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+.netdisk-tabs { margin-bottom: 4px; }
+.netdisk-batch-bar { margin-bottom: 10px; }
 .netdisk-title { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.netdisk-mode-toggle { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.netdisk-mode-btn { border: none; background: var(--fill); padding: 7px 14px; font-size: 13px; cursor: pointer; color: var(--ink); }
-.netdisk-mode-btn + .netdisk-mode-btn { border-left: 1px solid var(--line); }
-.netdisk-mode-btn.active { background: var(--brand); color: #fff; }
 .netdisk-count { color: var(--muted); font-size: 12.5px; }
 .netdisk-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.netdisk-hint { background: var(--fill); border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; border-radius: 8px; padding: 8px 12px; margin-bottom: 10px; }
+.netdisk-hint { background: var(--surface-subtle); border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; border-radius: var(--radius-ctrl); padding: 8px 12px; margin-bottom: 10px; }
 .netdisk-hint.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-strong); }
-.netdisk-pathbar { display: flex; align-items: center; gap: 14px; margin-bottom: 8px; flex-wrap: wrap; }
-.netdisk-nav { display: flex; }
-.netdisk-nav .el-button { padding: 5px 8px; }
-.netdisk-nav .el-button + .el-button { margin-left: 4px; }
+.netdisk-pathbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--surface-subtle); border-radius: var(--radius-ctrl); border: 1px solid var(--line); }
+.netdisk-nav { display: flex; gap: 4px; }
+.netdisk-nav .el-button { padding: 5px 8px; margin-left: 0; }
 .netdisk-sort { display: flex; align-items: center; gap: 4px; }
 .netdisk-sort .el-button { padding: 5px 8px; }
-.netdisk-crumbs { display: flex; align-items: center; flex-wrap: wrap; font-size: 13px; }
+.netdisk-crumbs { display: flex; align-items: center; flex-wrap: wrap; font-size: 13px; flex: 1; min-width: 140px; }
 .crumb-sep { color: var(--muted); margin: 0 2px; }
-.netdisk-used { margin-left: auto; font-size: 12.5px; color: var(--muted); }
-/* The quota bar rides into the DOM via v-html (quotaHtml), which scoped
-   selectors can't reach — go deep, like .name-link above. */
-.netdisk-used :deep(.quota-bar) { display: inline-block; vertical-align: middle; width: 120px; height: 6px; background: var(--line); border-radius: 3px; overflow: hidden; margin: 0 4px; }
-.netdisk-used :deep(.quota-bar span) { display: block; height: 100%; background: var(--brand); }
-.netdisk-card.drag-over { outline: 2px dashed var(--brand); outline-offset: -6px; }
+.netdisk-used { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+.quota-bar { display: inline-block; width: 96px; height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
+.quota-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
 .netdisk-file { display: flex; align-items: center; gap: 10px; }
-/* Size and fill are baked into the fileicon.js markup: the svgs arrive via
-   v-html, which scoped selectors can't reach. */
 .netdisk-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .netdisk-file-text { min-width: 0; }
-/* Size and Modified have their own columns on a wide screen; the meta line
-   under the name is the narrow-screen replacement for them (see the media
-   query below), not a second copy. */
 .netdisk-file-meta { display: none; color: var(--muted); font-size: 12px; }
 .name-link { padding: 0; font-weight: 600; max-width: 100%; }
-/* el-button wraps its label in a span; clip THAT so long file names show an
-   ellipsis instead of stretching the row. */
 .name-link :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .name-mobile { color: var(--brand); }
-.card-head h2 { flex: 1; }
-.share-link { color: var(--brand); font-size: 12px; }
+.share-link { color: var(--brand); font-size: 12px; text-decoration: none; }
+.share-link:hover { text-decoration: underline; }
 :deep(.row-muted) { opacity: 0.55; }
 
-/* Phones: drop the Size and Modified columns and fold both values into the
-   meta line under the file name, so the name and the row actions keep the
-   width they need. */
 @media (max-width: 860px) {
   .netdisk-file-meta { display: block; }
-  /* Breadcrumb links are 18px-tall text buttons; give fingers a real target. */
   .netdisk-crumbs .el-button { min-height: 28px; padding: 0 4px; }
   :deep(.netdisk-size-col),
   :deep(.netdisk-time-col) { display: none; }

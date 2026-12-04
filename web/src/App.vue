@@ -1,5 +1,5 @@
 <template>
-  <el-config-provider :locale="elementLocale" size="small">
+  <el-config-provider :locale="elementLocale">
     <div id="mudp-app">
       <router-view />
       <copy-overlay />

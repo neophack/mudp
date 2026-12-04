@@ -2,15 +2,18 @@
   <section class="shell" :class="{ 'sidebar-collapsed': collapsed }">
     <aside class="shell-aside" :class="{ collapsed }">
       <div class="brand">
-        <span class="dot"></span>
+        <div class="brand-logo" aria-hidden="true">
+          <img src="/mudp.png" alt="" draggable="false" />
+        </div>
         <span v-show="!collapsed" class="brand-text">{{ siteName || "MUDP" }}</span>
         <button class="sidebar-toggle" :title="collapsed ? tt('shell.expandSidebar') : tt('shell.collapseSidebar')" aria-label="Toggle sidebar" @click="toggleCollapse">
           <v-icon :name="collapsed ? 'expand' : 'collapse'" :size="16" />
         </button>
       </div>
       <nav class="shell-nav">
-        <template v-for="group in menuGroups" :key="group.key">
-          <div v-show="!collapsed" class="nav-group-label">{{ tt("nav." + group.key) }}</div>
+        <template v-for="(group, gi) in menuGroups" :key="group.key">
+          <div v-if="!collapsed" class="nav-group-label">{{ tt("nav." + group.key) }}</div>
+          <div v-else-if="gi > 0" class="nav-group-divider" aria-hidden="true"></div>
           <button
             v-for="item in group.items"
             :key="item.name"
@@ -20,16 +23,19 @@
             :title="tt('nav.' + item.name)"
             @click="navigate(item)"
           >
-            <span class="ico"><v-icon :name="item.key" /></span>
+            <span class="ico"><v-icon :name="item.key" :size="17" /></span>
             <span v-show="!collapsed" class="nav-label">{{ tt("nav." + item.name) }}</span>
           </button>
         </template>
       </nav>
       <div class="profile">
-        <strong :title="userName">{{ userName }}</strong>
-        <span>{{ roleLine }}</span>
-        <button :title="tt('user.logout')" @click="logout">
-          <v-icon name="logout" /><span v-show="!collapsed" class="nav-label">{{ tt("user.logout") }}</span>
+        <span class="profile-avatar" :title="roleLine ? userName + ' (' + roleLine + ')' : userName">{{ userInitial }}</span>
+        <div v-if="!collapsed" class="profile-info">
+          <strong :title="userName">{{ userName }}</strong>
+          <span v-if="roleLine" :title="roleLine">{{ roleLine }}</span>
+        </div>
+        <button class="profile-logout" :title="tt('user.logout')" :aria-label="tt('user.logout')" @click="logout">
+          <v-icon name="logout" :size="16" />
         </button>
       </div>
     </aside>
@@ -44,20 +50,30 @@
           <p>{{ pageSubtitle }}</p>
         </div>
         <div class="head-actions">
+          <button type="button" class="cmd-trigger" :title="isZh ? '快速跳转 (⌘K)' : 'Quick jump (⌘K)'" @click="cmdVisible = true">
+            <el-icon><Search /></el-icon>
+            <span class="cmd-trigger-label">{{ tt("common.search") }}</span>
+            <kbd>{{ shortcutLabel }}</kbd>
+          </button>
+          <button type="button" class="lang-pill-btn" :title="tt('settings.language')" @click="quickToggleLang">
+            {{ isZh ? "EN" : "中" }}
+          </button>
           <el-button class="icon-btn" :title="themeTitle" @click="toggleTheme">
-            <v-icon :name="s.isDark ? 'sun' : 'moon'" />
+            <v-icon :name="s.isDark ? 'sun' : 'moon'" :size="17" />
           </el-button>
           <el-badge :value="jobsCount" :hidden="!jobsCount" class="head-badge">
             <el-button class="icon-btn" :title="jobsTitle" @click="jobsVisible = true">
-              <v-icon name="jobs" />
+              <v-icon name="jobs" :size="17" />
             </el-button>
           </el-badge>
           <el-badge :value="bellCount" :hidden="!bellCount" class="head-badge">
             <el-button class="icon-btn" :title="tt('notif.title')" @click="bellVisible = true">
-              <v-icon name="bell" />
+              <v-icon name="bell" :size="17" />
             </el-button>
           </el-badge>
-          <el-button class="ghost-btn" @click="refresh">{{ tt("action.refresh") }}</el-button>
+          <el-button class="ghost-btn" size="small" @click="refresh">
+            <el-icon style="margin-right: 4px"><Refresh /></el-icon>{{ tt("action.refresh") }}
+          </el-button>
         </div>
       </header>
       <div class="app-main">
@@ -89,19 +105,20 @@
               :data-tab="item.key"
               @click="navigate(item)"
             >
-              <span class="ico"><v-icon :name="item.key" /></span>
+              <span class="ico"><v-icon :name="item.key" :size="17" /></span>
               <span class="nav-label">{{ tt("nav." + item.name) }}</span>
             </button>
           </template>
         </nav>
         <div class="drawer-foot">
           <button class="drawer-logout" :title="tt('user.logout')" @click="logout">
-            <v-icon name="logout" /><span>{{ tt("user.logout") }}</span>
+            <v-icon name="logout" :size="16" /><span>{{ tt("user.logout") }}</span>
           </button>
         </div>
       </div>
     </el-drawer>
 
+    <command-palette v-model:visible="cmdVisible" :nav-items="menuItems" @refresh="refresh" />
     <jobs-panel v-model:visible="jobsVisible" />
     <notifications-panel v-model:visible="bellVisible" />
   </section>
@@ -111,17 +128,15 @@
 import { ElMessage } from "element-plus";
 import { api } from "@/api";
 import { store, refreshAll, isAdmin, setTheme, resetSession } from "@/store";
-import { tt, errText } from "@/i18n";
+import { tt, errText, setLanguage } from "@/i18n";
+import { getCurrentLanguage, LANG_CHINESE, LANG_ENGLISH } from "@/lib/i18n.js";
 import { activeJobCount, stopJobsPolling } from "@/jobs";
 import { refreshActiveRoute, forceRouteRefresh } from "@/refresh";
 import VIcon from "@/components/VIcon.vue";
+import CommandPalette from "@/components/ui/CommandPalette.vue";
 import JobsPanel from "@/layout/JobsPanel.vue";
 import NotificationsPanel from "@/layout/NotificationsPanel.vue";
 
-// Tab order from the old shell, keyed by nav id; the route name is the same
-// and matches its i18n key (nav.<key> / subtitle.<key>).
-// Sidebar sections: everyday workspace, shared resources, then system-level
-// pages. Purely presentational — keys drive the small group captions.
 const MENU_GROUPS = ["groupWorkspace", "groupResources", "groupSystem"];
 const MENU = [
   { key: "dashboard", name: "dashboard", group: "groupWorkspace" },
@@ -134,8 +149,6 @@ const MENU = [
   { key: "volumes", name: "volumes", group: "groupResources" },
   { key: "networks", name: "networks", group: "groupResources" },
   { key: "forwards", name: "forwards", admin: true, group: "groupResources" },
-  // Stacks are closed to regular users unless the admin opens them; me.stacksEnabled
-  // (admin OR toggle) decides visibility — see the router guard for the same check.
   { key: "stacks", name: "stacks", flag: "stacksEnabled", group: "groupResources" },
   { key: "hardware", name: "hardware", group: "groupResources" },
   { key: "users", name: "users", admin: true, group: "groupSystem" },
@@ -150,16 +163,24 @@ const MENU = [
 
 export default {
   name: "Layout",
-  components: { VIcon, JobsPanel, NotificationsPanel },
+  components: { VIcon, CommandPalette, JobsPanel, NotificationsPanel },
   data() {
     return {
       s: store,
       drawer: false,
+      cmdVisible: false,
       jobsVisible: false,
       bellVisible: false,
     };
   },
   computed: {
+    isZh() {
+      void this.s.lang;
+      return getCurrentLanguage() === LANG_CHINESE;
+    },
+    shortcutLabel() {
+      return /Mac|iPhone|iPad/i.test(navigator.platform || "") ? "⌘K" : "Ctrl+K";
+    },
     collapsed() {
       return this.s.sidebarCollapsed;
     },
@@ -185,7 +206,8 @@ export default {
     },
     roleLine() {
       const me = this.s.me;
-      return me?.role + (me?.group ? " - " + me.group : "");
+      if (!me?.role) return "";
+      return me.role + (me.group ? " · " + me.group : "");
     },
     pageTitle() {
       return tt("nav." + (this.$route.name || ""));
@@ -209,17 +231,33 @@ export default {
       return tt("shell.themeToggle", { next: tt("theme." + (this.s.isDark ? "light" : "dark")) });
     },
   },
+  mounted() {
+    this._onKeyDown = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        this.cmdVisible = !this.cmdVisible;
+      }
+    };
+    window.addEventListener("keydown", this._onKeyDown);
+  },
+  beforeUnmount() {
+    window.removeEventListener("keydown", this._onKeyDown);
+  },
   methods: {
     tt,
     toggleTheme() {
       setTheme(this.s.isDark ? "light" : "dark");
     },
-    navigate(item) {
+    async quickToggleLang() {
+      const next = this.isZh ? LANG_ENGLISH : LANG_CHINESE;
+      await setLanguage(next);
+      ElMessage.success(tt("settings.languageChanged"));
+    },
+    async navigate(item) {
       this.drawer = false;
       if (this.$route.name !== item.name) {
-        this.$router.push({ name: item.name });
-        // Land on fresh data instead of up to one poll-interval of stale view.
-        this.$nextTick(refreshActiveRoute);
+        await this.$router.push({ name: item.name });
+        refreshActiveRoute();
       }
     },
     toggleCollapse() {
@@ -234,10 +272,6 @@ export default {
     },
     async refresh() {
       try {
-        // refreshAll reloads the store sections; forceRouteRefresh also
-        // reaches the current view's own data (e.g. the netdisk listing),
-        // which no store section carries — so the button always refreshes
-        // what is on screen immediately.
         await Promise.all([refreshAll(), forceRouteRefresh()]);
         ElMessage.success(tt("toast.refreshed"));
       } catch (err) {

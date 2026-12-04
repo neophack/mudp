@@ -1,7 +1,5 @@
 <template>
   <section class="auth-wrap">
-    <!-- Brand hero: macOS-style aurora panel on wide screens, stacked on top
-         when narrow. The blob layer is pure decoration behind the glass. -->
     <div class="auth-hero">
       <div class="hero-bg" aria-hidden="true"><span class="g1"></span><span class="g2"></span><span class="g3"></span><span class="g4"></span></div>
       <div class="login-brand">
@@ -15,28 +13,46 @@
         </div>
       </div>
     </div>
+
     <div class="auth-pane">
       <form class="auth-card" @submit.prevent="submit">
-        <h1>{{ tt("setup.title") }}</h1>
-        <div class="login-lang">
-          <button
-            v-for="l in langs"
-            :key="l"
-            type="button"
-            class="lang-btn"
-            :class="{ active: l === currentLang }"
-            @click="switchLang(l)"
-          >{{ l === "zh_CN" ? "中文" : "English" }}</button>
+        <div class="auth-head">
+          <h1>{{ tt("setup.title") }}</h1>
+          <div class="login-lang">
+            <button
+              v-for="l in langs"
+              :key="l"
+              type="button"
+              class="lang-btn"
+              :class="{ active: l === currentLang }"
+              @click="switchLang(l)"
+            >{{ l === "zh_CN" ? "中文" : "English" }}</button>
+          </div>
         </div>
-        <label class="field-label">{{ tt("setup.adminUsername") }}</label>
-        <el-input v-model="form.adminUsername" name="adminUsername" placeholder="admin" autocomplete="username" />
-        <label class="field-label">{{ tt("setup.adminPassword") }}</label>
-        <el-input v-model="form.adminPassword" name="adminPassword" type="password" show-password :placeholder="tt('setup.adminPwPlaceholder')" autocomplete="new-password" />
-        <label class="field-label">{{ tt("setup.siteName") }} <span class="hint">{{ tt("setup.siteNameOptional") }}</span></label>
-        <el-input v-model="form.siteName" name="siteName" :placeholder="tt('setup.siteNamePlaceholder')" />
-        <label class="field-label">{{ tt("setup.usersPath") }} <span class="hint">{{ tt("setup.siteNameOptional") }}</span></label>
-        <el-input v-model="form.usersGroupNetdiskPath" name="usersGroupNetdiskPath" :placeholder="tt('setup.usersPathPlaceholder')" />
-        <p class="hint">{{ tt("setup.usersPathHint") }}</p>
+
+        <div class="setup-section">
+          <div class="field-group">
+            <label class="field-label" for="setup-user">{{ tt("setup.adminUsername") }}</label>
+            <el-input id="setup-user" v-model="form.adminUsername" name="adminUsername" placeholder="admin" autocomplete="username" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="setup-pass">{{ tt("setup.adminPassword") }}</label>
+            <el-input id="setup-pass" v-model="form.adminPassword" name="adminPassword" type="password" show-password :placeholder="tt('setup.adminPwPlaceholder')" autocomplete="new-password" />
+          </div>
+        </div>
+
+        <div class="setup-section">
+          <div class="field-group">
+            <label class="field-label" for="setup-site">{{ tt("setup.siteName") }} <span class="hint">{{ tt("setup.siteNameOptional") }}</span></label>
+            <el-input id="setup-site" v-model="form.siteName" name="siteName" :placeholder="tt('setup.siteNamePlaceholder')" />
+          </div>
+          <div class="field-group">
+            <label class="field-label" for="setup-path">{{ tt("setup.usersPath") }} <span class="hint">{{ tt("setup.siteNameOptional") }}</span></label>
+            <el-input id="setup-path" v-model="form.usersGroupNetdiskPath" name="usersGroupNetdiskPath" :placeholder="tt('setup.usersPathPlaceholder')" />
+            <p class="hint" style="margin: 2px 0 0">{{ tt("setup.usersPathHint") }}</p>
+          </div>
+        </div>
+
         <el-button type="primary" native-type="submit" :loading="busy" class="auth-submit">{{ tt("setup.complete") }}</el-button>
       </form>
     </div>
@@ -61,8 +77,8 @@ export default {
         usersGroupNetdiskPath: "",
       },
       busy: false,
-    currentLang: getCurrentLanguage(),
-    langs: SUPPORTED_LANGS,
+      currentLang: getCurrentLanguage(),
+      langs: SUPPORTED_LANGS,
     };
   },
   methods: {
@@ -74,8 +90,6 @@ export default {
     },
     async submit() {
       if (this.busy) return;
-      // Mirror the old form's required attributes: fail fast client-side
-      // instead of round-tripping an empty admin credential to the server.
       if (!this.form.adminUsername.trim() || !this.form.adminPassword) {
         ElMessage.warning(tt("setup.credentialsRequired"));
         return;
@@ -83,9 +97,6 @@ export default {
       this.busy = true;
       try {
         await api("/api/setup/init", { method: "POST", body: JSON.stringify(this.form) });
-        // Clear the flag the route guard reads: leaving it set bounces the
-        // push("/login") below straight back to /setup, stranding the operator
-        // on the wizard until a manual reload.
         store.setupNeeded = false;
         ElMessage.success(tt("setup.completeToast"));
         this.$router.push("/login");
@@ -98,3 +109,10 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.auth-head { text-align: center; margin-bottom: 4px; }
+.setup-section { display: flex; flex-direction: column; gap: 12px; padding: 14px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-card); }
+.field-group { display: flex; flex-direction: column; gap: 6px; }
+.field-group .field-label { margin-bottom: 0; }
+</style>

@@ -21,6 +21,14 @@
         </ul>
         <p v-else class="hint">{{ tt("upgrade.noNotes") }}</p>
       </div>
+      <el-alert
+        v-if="!upToDate && activeTasks.length > 0"
+        type="warning"
+        show-icon
+        :closable="false"
+        style="margin-top: 12px"
+        :title="tt('upgrade.activeTasksWarn', { n: activeTasks.length })"
+      />
       <div v-if="!upToDate && downloads" class="upgrade-manual hint">
         {{ tt("upgrade.manualDownload") }}
         <a v-for="(url, key) in downloads" :key="key" :href="url" download>{{ key }}</a>
@@ -34,6 +42,7 @@
 </template>
 
 <script>
+import { api } from "@/api";
 import { upgradeState, closeUpgrade, startUpgrade } from "@/upgrade";
 import { tt } from "@/i18n";
 
@@ -46,6 +55,20 @@ const DOWNLOAD_LABELS = [
 
 export default {
   name: "UpgradeDialog",
+  data() {
+    return {
+      activeTasks: [],
+    };
+  },
+  watch: {
+    "dialog.visible"(val) {
+      if (val && !this.upToDate) {
+        api("/api/admin/tasks")
+          .then((rows) => { this.activeTasks = Array.isArray(rows) ? rows : []; })
+          .catch(() => { this.activeTasks = []; });
+      }
+    },
+  },
   computed: {
     dialog() {
       return upgradeState.dialog;

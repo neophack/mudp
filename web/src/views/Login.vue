@@ -1,7 +1,5 @@
 <template>
   <section class="auth-wrap">
-    <!-- Brand hero: macOS-style aurora panel on wide screens, stacked on top
-         when narrow. The blob layer is pure decoration behind the glass. -->
     <div class="auth-hero">
       <div class="hero-bg" aria-hidden="true"><span class="g1"></span><span class="g2"></span><span class="g3"></span><span class="g4"></span></div>
       <div class="login-brand">
@@ -15,32 +13,65 @@
         </div>
       </div>
     </div>
+
     <div class="auth-pane">
       <form class="auth-card" @submit.prevent="submit">
-        <h1>{{ tt("login.title") }}</h1>
-        <el-input v-model="form.username" name="username" :placeholder="tt('login.username')" autocomplete="username" />
-        <el-input v-model="form.password" name="password" type="password" show-password :placeholder="tt('login.password')" autocomplete="current-password" @keyup.enter="submit" />
-        <!-- GIF captcha: image + code side by side; clicking the image or the
-             refresh icon pulls a fresh challenge (the old id is single-use). -->
-        <div class="captcha-row">
+        <div class="auth-head">
+          <h1>{{ tt("login.title") }}</h1>
+          <p class="auth-sub">{{ s.siteName || "MUDP" }} Console</p>
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="login-user">{{ tt("login.username") }}</label>
           <el-input
-            v-model="form.captcha"
-            name="captcha"
-            :placeholder="tt('login.captcha')"
-            autocomplete="off"
-            maxlength="5"
+            id="login-user"
+            v-model="form.username"
+            name="username"
+            :placeholder="tt('login.username')"
+            autocomplete="username"
+          />
+        </div>
+
+        <div class="field-group">
+          <label class="field-label" for="login-pass">{{ tt("login.password") }}</label>
+          <el-input
+            id="login-pass"
+            v-model="form.password"
+            name="password"
+            type="password"
+            show-password
+            :placeholder="tt('login.password')"
+            autocomplete="current-password"
             @keyup.enter="submit"
           />
-          <button type="button" class="captcha-img" :title="tt('login.captchaRefresh')" @click="loadCaptcha">
-            <img v-if="captchaUrl" :src="captchaUrl" alt="captcha" draggable="false" />
-            <span v-else class="captcha-loading"></span>
-          </button>
         </div>
+
+        <div class="field-group">
+          <label class="field-label" for="login-captcha">{{ tt("login.captcha") }}</label>
+          <div class="captcha-row">
+            <el-input
+              id="login-captcha"
+              v-model="form.captcha"
+              name="captcha"
+              :placeholder="tt('login.captcha')"
+              autocomplete="off"
+              maxlength="5"
+              @keyup.enter="submit"
+            />
+            <button type="button" class="captcha-img" :title="tt('login.captchaRefresh')" @click="loadCaptcha">
+              <img v-if="captchaUrl" :src="captchaUrl" alt="captcha" draggable="false" />
+              <span v-else class="captcha-loading"></span>
+            </button>
+          </div>
+        </div>
+
         <el-button type="primary" native-type="submit" :loading="busy" class="auth-submit">{{ tt("login.signIn") }}</el-button>
+
         <template v-if="feishuOn">
-          <div class="login-divider">{{ tt("login.or") }}</div>
+          <div class="login-divider"><span>{{ tt("login.or") }}</span></div>
           <el-button class="login-feishu" @click="feishuLogin">{{ tt("login.feishu") }}</el-button>
         </template>
+
         <div class="login-lang">
           <button
             v-for="l in langs"
@@ -66,10 +97,6 @@ import { detectClientIP } from "@/lib/publicip.js";
 import { resolveNextRedirect } from "@/lib/common.js";
 import { afterLogin } from "@/boot";
 
-// The public-IP cookie carries the WebRTC/STUN-reflexive WAN address so it
-// rides along on the /api/login request. 30 minutes covers a normal sign-in
-// flow; it is a non-sensitive display value (only used for GeoIP on the
-// access map).
 const PUBLIC_IP_COOKIE = "mudp_pubip";
 const PUBLIC_IP_COOKIE_TTL_MIN = 30;
 
@@ -92,8 +119,6 @@ async function probePublicIPCookie() {
     if (ips.length) ip = ips[0];
   } catch { /* WebRTC unavailable or STUN blocked */ }
   if (ip) {
-    // SameSite=Lax so it is sent on the top-level login POST; not HttpOnly
-    // because it is a harmless display value the page itself set.
     document.cookie =
       `${PUBLIC_IP_COOKIE}=${encodeURIComponent(ip)}` +
       `; max-age=${PUBLIC_IP_COOKIE_TTL_MIN * 60}` +
@@ -101,10 +126,6 @@ async function probePublicIPCookie() {
   }
 }
 
-// Reports the device hints the security monitor can't get from the server
-// side: timezone, screen, CPU, memory, platform, and the visitor's own public
-// IP — the basis for timezone-mismatch detection. Only sent when the admin
-// has enabled client collection; fire-and-forget.
 async function trackLoginView() {
   try {
     const cfg = await api("/api/security/config");
@@ -164,18 +185,14 @@ export default {
     if (this.captchaUrl) URL.revokeObjectURL(this.captchaUrl);
   },
   async created() {
-    // Apply saved language for the login page (no user session yet).
     initI18n(localStorage.getItem("mudp_language"), null);
     this.currentLang = getCurrentLanguage();
-    // Probe the visitor's public IP before anything else so the /api/login
-    // request carries the cookie. Fire-and-forget.
     probePublicIPCookie();
     this.loadCaptcha();
     try {
       this.feishuOn = (await api("/api/feishu/config")).enabled;
       store.feishu = this.feishuOn;
     } catch { /* best-effort */ }
-    // Surface Feishu SSO errors returned via redirect (e.g. capacity full).
     const feishuError = new URLSearchParams(location.search).get("feishu_error");
     if (feishuError === "capacity") ElMessage.error(tt("login.feishuCapacityFull"));
     else if (feishuError === "company") ElMessage.error(tt("login.feishuCompanyNotAllowed"));
@@ -183,8 +200,6 @@ export default {
   },
   methods: {
     tt,
-    // Fetch a fresh challenge via raw fetch (api() only speaks JSON): the body
-    // is the GIF blob, the id rides the X-Mudp-Captcha-Id header.
     async loadCaptcha() {
       try {
         const res = await fetch("/api/captcha", { cache: "no-store" });
@@ -194,7 +209,7 @@ export default {
         if (this.captchaUrl) URL.revokeObjectURL(this.captchaUrl);
         this.captchaUrl = URL.createObjectURL(blob);
         this.form.captcha = "";
-      } catch { /* keep the previous image; submit will surface the failure */ }
+      } catch { /* keep the previous image */ }
     },
     switchLang(lang) {
       localStorage.setItem("mudp_language", lang);
@@ -211,8 +226,6 @@ export default {
         const login = await api("/api/login", { method: "POST", body: JSON.stringify({ ...this.form, captchaId: this.captchaId }) });
         const dest = await afterLogin(login.user || login, login.csrfToken || "");
         if (dest === "pending") return this.$router.push("/pending");
-        // A forward-auth redirect sends the browser here with ?next=<original
-        // URL>; once logged in, send it straight back to the forwarded port.
         const next = new URLSearchParams(location.search).get("next");
         const target = resolveNextRedirect(next, location.origin);
         if (target) {
@@ -221,11 +234,7 @@ export default {
         }
         this.$router.push("/dashboard");
       } catch (err) {
-        // The challenge was consumed either way; always show a fresh one and
-        // map the bare server string to a localized message.
         this.loadCaptcha();
-        // Map the bare server strings to localized messages; anything else
-        // (unexpected 5xx etc.) passes through as-is.
         const known = { "incorrect captcha": "login.captchaError", "invalid username or password": "login.badCredentials" };
         ElMessage.error(known[err.message] ? tt(known[err.message]) : err.message);
       } finally {
@@ -235,3 +244,12 @@ export default {
   },
 };
 </script>
+
+<style scoped>
+.auth-head { text-align: center; margin-bottom: 6px; }
+.auth-sub { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.field-group { display: flex; flex-direction: column; gap: 6px; }
+.field-group .field-label { margin-bottom: 0; }
+.login-divider { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin: 2px 0; }
+.login-divider::before, .login-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+</style>

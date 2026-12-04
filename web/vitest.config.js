@@ -2,6 +2,9 @@ import { defineConfig } from "vitest/config";
 import path from "node:path";
 
 export default defineConfig({
+  css: {
+    postcss: { plugins: [] },
+  },
   resolve: {
     alias: {
       // Mirror vite.config.js so unit tests can import src modules whose own

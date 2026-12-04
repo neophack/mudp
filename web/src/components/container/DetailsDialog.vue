@@ -1,19 +1,37 @@
 <template>
-  <el-dialog :model-value="visible" :title="tt('details.title', { name: title })" width="720px" top="4vh" append-to-body @update:model-value="onVisible">
+  <el-dialog :model-value="visible" :title="tt('details.title', { name: title })" width="760px" top="4vh" append-to-body @update:model-value="onVisible">
     <div v-if="!loaded" class="empty-state">{{ tt("common.loadingDots") }}</div>
     <template v-else-if="i">
+      <div class="quick-jump-bar">
+        <el-button size="small" icon="Document" @click="jump('logs')">{{ tt("containers.actLogs") }}</el-button>
+        <el-button v-if="i.state === 'running' && canMutate()" size="small" icon="Monitor" @click="jump('terminal')">{{ tt("containers.actConsole") }}</el-button>
+        <el-button size="small" icon="FolderOpened" @click="jump('files')">{{ tt("containers.actFiles") }}</el-button>
+        <el-button v-if="i.state === 'running'" size="small" icon="DataLine" @click="jump('stats')">{{ tt("containers.actStats") }}</el-button>
+        <div class="spacer"></div>
+        <el-button v-if="canMutate()" size="small" :title="tt('details.dupTitle')" @click="duplicate">{{ tt("details.duplicate") }}</el-button>
+        <el-button v-if="canMutate() && isAdmin()" size="small" :title="tt('details.commitTitle')" @click="commit">{{ tt("details.commit") }}</el-button>
+      </div>
+
       <dl class="detail">
         <dt>{{ tt("details.colName") }}</dt><dd>{{ i.name }}</dd>
-        <dt>{{ tt("details.colId") }}</dt><dd class="mono">{{ i.id }}</dd>
+        <dt>{{ tt("details.colId") }}</dt>
+        <dd class="mono copy-row">
+          <span>{{ i.id }}</span>
+          <el-button link size="small" icon="CopyDocument" :title="tt('common.copy')" @click="copyVal(i.id)" />
+        </dd>
         <dt>{{ tt("details.colState") }}</dt>
         <dd>
           <el-tag size="small" :type="i.state === 'running' ? 'success' : 'info'">{{ i.state }}</el-tag>
         </dd>
-        <dt>{{ tt("details.colImage") }}</dt><dd>{{ i.imageName || i.image }}</dd>
+        <dt>{{ tt("details.colImage") }}</dt><dd class="mono">{{ i.imageName || i.image }}</dd>
         <dt>{{ tt("details.colCreated") }}</dt><dd>{{ i.createdAt ? new Date(i.createdAt * 1000).toLocaleString() : "-" }}</dd>
         <dt>{{ tt("details.colGpu") }}</dt><dd>{{ i.gpu || "none" }}</dd>
         <dt>{{ tt("details.colRunAs") }}</dt><dd>{{ i.user || "image default" }}</dd>
-        <dt>{{ tt("details.colIp") }}</dt><dd>{{ i.ipAddress || "-" }}</dd>
+        <dt>{{ tt("details.colIp") }}</dt>
+        <dd class="mono copy-row">
+          <span>{{ i.ipAddress || "-" }}</span>
+          <el-button v-if="i.ipAddress" link size="small" icon="CopyDocument" :title="tt('common.copy')" @click="copyVal(i.ipAddress)" />
+        </dd>
         <dt>{{ tt("details.colEntrypoint") }}</dt><dd class="mono">{{ (i.entrypoint || []).join(" ") || "-" }}</dd>
         <dt>{{ tt("details.colCommand") }}</dt><dd class="mono">{{ (i.cmd || []).join(" ") || "-" }}</dd>
         <dt>{{ tt("details.colPorts") }}</dt>
@@ -21,8 +39,6 @@
           <template v-if="(i.ports || []).length">
             <span v-for="(p, idx) in i.ports" :key="idx">
               {{ p.hostPort ? `${p.hostPort}:${p.privatePort}/${p.type}` : `${p.privatePort}/${p.type}` }}
-              <!-- A forwarded port is relayed by mudp rather than published by
-                   Docker; `docker ps` will not show it, so say so here. -->
               <span v-if="p.forwarded" class="hint">(mudp forward)</span>
               <span v-if="idx < i.ports.length - 1">, </span>
             </span>
@@ -31,16 +47,15 @@
         </dd>
         <dt>{{ tt("details.colMounts") }}</dt>
         <dd>{{ (i.mounts || []).map((m) => `${m.source} → ${m.target} (${m.type}, ${m.readOnly ? "ro" : "rw"})`).join(", ") || "-" }}</dd>
-        <dt>{{ tt("details.colEnvironment") }}</dt><dd class="mono detail-env">{{ (i.env || []).join("\n") || "-" }}</dd>
       </dl>
 
-      <!-- Duplicate is available to any mutating role; commit is admin-only. -->
-      <section v-if="canMutate()" class="card detail-settings">
-        <div class="card-head"><h2>{{ tt("details.actions") }}</h2></div>
-        <div class="page-actions">
-          <el-button size="small" :title="tt('details.dupTitle')" @click="duplicate">{{ tt("details.duplicate") }}</el-button>
-          <el-button v-if="isAdmin()" size="small" :title="tt('details.commitTitle')" @click="commit">{{ tt("details.commit") }}</el-button>
+      <section class="card detail-settings">
+        <div class="card-head">
+          <h2>{{ tt("details.colEnvironment") }}</h2>
+          <el-input v-model="envFilter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable style="width: 190px" />
         </div>
+        <code-block v-if="(i.env || []).length" :code="filteredEnv" :title="`${filteredEnvCount} / ${(i.env || []).length}`" max-height="200px" />
+        <p v-else class="hint" style="margin: 0">—</p>
       </section>
 
       <section class="card detail-settings">
@@ -57,29 +72,27 @@
         </el-select>
         <div v-else>{{ i.restartPolicy || "-" }}</div>
         <div class="field-label" style="margin-top: 12px">{{ tt("create.networks") }}</div>
-        <div v-if="availNetworks.length" class="check-grid">
-          <label v-for="n in availNetworks" :key="n.fullName || n.name" class="check" :class="{ locked: isLocked(n) }">
-            <input
-              v-model="editNetworks"
-              type="checkbox"
-              :value="n.fullName || n.name"
-              :disabled="!canMutate() || isLocked(n)"
-            />
+        <el-checkbox-group v-if="availNetworks.length" v-model="editNetworks" class="check-grid">
+          <el-checkbox
+            v-for="n in availNetworks"
+            :key="n.fullName || n.name"
+            :value="n.fullName || n.name"
+            :disabled="!canMutate() || isLocked(n)"
+          >
             {{ n.name }}
             <span v-if="originOf(n)" class="hint">({{ originOf(n) }})</span>
             <span v-if="isLocked(n)" class="hint">· {{ tt("create.networkNotInPool") }}</span>
-          </label>
-        </div>
+          </el-checkbox>
+        </el-checkbox-group>
         <p v-else class="hint">{{ tt("details.noCustomNets") }}</p>
         <p class="hint" style="margin-top: 8px">{{ tt("details.netHint") }}</p>
       </section>
 
-      <!-- Collapsed block that lazily loads Docker's full inspect JSON. -->
       <section class="card detail-settings">
         <el-collapse @change="onRawExpand">
           <el-collapse-item :title="tt('details.rawJson')" name="raw">
             <p v-if="!rawJson" class="hint">{{ tt("details.rawHint") }}</p>
-            <pre v-else class="log-output raw-json">{{ rawJson }}</pre>
+            <code-block v-else :code="rawJson" title="docker inspect" max-height="340px" />
           </el-collapse-item>
         </el-collapse>
       </section>
@@ -90,17 +103,20 @@
 
 <script>
 import { ElMessage, ElMessageBox } from "element-plus";
-import { api } from "@/api";
+import { api, copyText } from "@/api";
 import { store, isAdmin, canMutate, refreshSection } from "@/store";
 import { tt, errText } from "@/i18n";
+import CodeBlock from "@/components/ui/CodeBlock.vue";
 
 export default {
   name: "DetailsDialog",
+  components: { CodeBlock },
   props: {
     visible: { type: Boolean, default: false },
     id: { type: String, default: "" },
     title: { type: String, default: "" },
   },
+  emits: ["update:visible", "open-tool"],
   data() {
     return {
       i: null,
@@ -108,14 +124,13 @@ export default {
       loaded: false,
       editRestart: "unless-stopped",
       editNetworks: [],
+      envFilter: "",
       saving: false,
       rawJson: "",
       loadSeq: 0,
     };
   },
   computed: {
-    // The image's admin-defined selectable-network pool: when set, networks
-    // outside it can't be newly attached — mirroring the create form.
     pool() {
       const img = (store.images || []).find((im) => im.name === (this.i?.imageName || this.i?.image));
       const p = img && img.preset;
@@ -124,11 +139,25 @@ export default {
     availNetworks() {
       return (store.networks || []).filter((n) => n.attachable);
     },
+    filteredEnvLines() {
+      const list = this.i?.env || [];
+      const q = this.envFilter.trim().toLowerCase();
+      if (!q) return list;
+      return list.filter((e) => e.toLowerCase().includes(q));
+    },
+    filteredEnvCount() {
+      return this.filteredEnvLines.length;
+    },
+    filteredEnv() {
+      return this.filteredEnvLines.join("\n") || "—";
+    },
   },
   watch: {
     visible(v) {
-      if (v) this.load();
-      else {
+      if (v) {
+        this.envFilter = "";
+        this.load();
+      } else {
         this.i = null;
         this.rawJson = "";
       }
@@ -140,6 +169,18 @@ export default {
     canMutate,
     onVisible(v) {
       this.$emit("update:visible", v);
+    },
+    jump(kind) {
+      this.$emit("update:visible", false);
+      this.$emit("open-tool", { kind, id: this.id, title: this.title });
+    },
+    async copyVal(text) {
+      try {
+        await copyText(text);
+        ElMessage.success(tt("common.copied"));
+      } catch {
+        ElMessage.error(tt("common.copyFailed"));
+      }
     },
     async load() {
       const seq = ++this.loadSeq;
@@ -168,8 +209,6 @@ export default {
     isLocked(n) {
       return !!this.pool && !this.pool.has(n.fullName || n.name);
     },
-    // Lazy-load the full inspect document on first expand, so the dialog stays
-    // fast for the common case.
     async onRawExpand(names) {
       if (!names || !names.includes("raw") || this.rawJson) return;
       try {
@@ -253,26 +292,14 @@ export default {
 </script>
 
 <style scoped>
+.quick-jump-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 dl.detail { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 14px; font-size: 13px; }
 dl.detail dt { color: var(--muted); }
 dl.detail dd { margin: 0; word-break: break-word; }
-.detail-env { white-space: pre-wrap; }
+.copy-row { display: inline-flex; align-items: center; gap: 6px; }
 .detail-settings { margin-bottom: 12px; }
-.card-head h2 { font-size: 13.5px; flex: 1; }
-.check-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 6px; }
-.check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.check.locked { opacity: 0.5; }
-.field-label { margin-bottom: 6px; }
-.raw-json { max-height: 320px; }
-.log-output {
-  background: #0f172a;
-  color: #cbd5e1;
-  border-radius: 8px;
-  padding: 10px;
-  font-size: 12px;
-  overflow: auto;
-  white-space: pre-wrap;
-  word-break: break-word;
-  margin: 0;
-}
+.card-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.card-head h2 { font-size: 13.5px; margin: 0; flex: 1; }
+.check-grid { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.field-label { margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
 </style>

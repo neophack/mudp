@@ -1,54 +1,61 @@
 <template>
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ tt("stacks.title") }}</h2>
-      <el-button v-if="canMutate()" type="primary" size="small" @click="openEditor(null)">{{ tt("stacks.newStack") }}</el-button>
+  <div class="stack">
+    <div class="toolbar">
+      <el-input v-model="search" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 260px" />
+      <div class="spacer"></div>
+      <el-button v-if="canMutate()" type="primary" @click="openEditor(null)">{{ tt("stacks.newStack") }}</el-button>
     </div>
-    <div v-if="s.sectionErrors.stacks" class="error-box">
-      ✗ {{ tt("stacks.loadFailed") }}
-      <el-button size="small" style="margin-left: 12px" @click="retryLoad">{{ tt("common.retry") }}</el-button>
-    </div>
-    <el-input v-model="search" :placeholder="tt('common.search')" prefix-icon="Search" clearable size="small" style="width: min(260px, 100%); margin-bottom: 10px" />
-    <el-table
-      :data="filtered"
-      size="small"
-      :empty-text="tt('stacks.noStacksCreate')"
-      :row-class-name="s.isMobile ? 'row-tappable' : ''"
-      @row-click="onRowClick"
-    >
-      <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 200">
-        <template #default="{ row }">
-          <div class="primary-line" :title="row.name">{{ row.name }}</div>
-          <div class="secondary-line mono" :title="row.projectName">{{ row.projectName }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('stacks.colServices')" width="90">
-        <template #default="{ row }">{{ row.services || 0 }}</template>
-      </el-table-column>
-      <el-table-column :label="tt('common.status')" :width="s.isMobile ? 92 : 130">
-        <template #default="{ row }">
-          <el-tag size="small" :type="statusTag(row)">
-            <span class="tag-dot"></span>{{ statusText(row) }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="110">
-        <template #default="{ row }"><span class="secondary-line" :title="displayNameForUsername(row.owner)">{{ displayNameForUsername(row.owner) || "—" }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('stacks.colUpdated')" width="160">
-        <template #default="{ row }"><span class="secondary-line">{{ fmtTime(row.updatedAt) }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="canMutate() && !s.isMobile" :label="tt('common.actions')" width="170" fixed="right">
-        <template #default="{ row }">
-          <el-button link icon="VideoPlay" class="ok-text" :title="tt('stacks.up')" @click="deploy(row)" />
-          <el-button link icon="SwitchButton" class="warn-text" :title="tt('stacks.down')" @click="down(row)" />
-          <el-button link icon="Edit" :title="tt('stacks.edit')" @click="loadAndEdit(row)" />
-          <el-button link icon="Delete" class="danger-text" :title="tt('stacks.delete')" @click="remove(row)" />
-        </template>
-      </el-table-column>
-    </el-table>
 
-    <!-- Phone-width rows: tap for the bottom action sheet. -->
+    <div v-if="s.sectionErrors.stacks" class="card">
+      <div class="error-box">
+        <span>✗ {{ tt("stacks.loadFailed") }}</span>
+        <el-button size="small" @click="retryLoad">{{ tt("common.retry") }}</el-button>
+      </div>
+    </div>
+
+    <div class="card">
+      <el-table
+        :data="filtered"
+        size="small"
+        :empty-text="tt('stacks.noStacksCreate')"
+        :row-class-name="s.isMobile ? 'row-tappable' : ''"
+        @row-click="onRowClick"
+      >
+        <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 200">
+          <template #default="{ row }">
+            <div class="primary-line" :title="row.name">{{ row.name }}</div>
+            <div class="secondary-line mono" :title="row.projectName">{{ row.projectName }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('stacks.colServices')" width="100">
+          <template #default="{ row }"><span class="tabular">{{ row.services || 0 }}</span></template>
+        </el-table-column>
+        <el-table-column :label="tt('common.status')" :width="s.isMobile ? 96 : 140">
+          <template #default="{ row }">
+            <el-tag size="small" :type="statusTag(row)">
+              <span class="tag-dot"></span>{{ statusText(row) }}
+            </el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="120">
+          <template #default="{ row }"><span class="secondary-line" :title="displayNameForUsername(row.owner)">{{ displayNameForUsername(row.owner) || "—" }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('stacks.colUpdated')" width="170">
+          <template #default="{ row }"><span class="secondary-line">{{ fmtTime(row.updatedAt) }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="canMutate() && !s.isMobile" :label="tt('common.actions')" width="210" fixed="right">
+          <template #default="{ row }">
+            <div class="stack-actions">
+              <el-button size="small" type="success" plain @click="deploy(row)">{{ tt("stacks.deployVerb") }}</el-button>
+              <el-button link icon="SwitchButton" class="warn-text" :title="tt('stacks.down')" @click="down(row)" />
+              <el-button link icon="Edit" :title="tt('stacks.edit')" @click="loadAndEdit(row)" />
+              <el-button link icon="Delete" class="danger-text" :title="tt('stacks.delete')" @click="remove(row)" />
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <action-sheet
       v-model:visible="sheet.visible"
       :title="sheet.row?.name || ''"
@@ -58,19 +65,30 @@
       @select="onSheetSelect"
     />
 
-    <!-- Editor -->
-    <el-dialog v-model="editor.visible" :title="editor.isNew ? tt('stacks.newTitle') : tt('stacks.editTitle', { name: editor.name })" width="720px" top="4vh" append-to-body>
-      <el-form label-position="top" size="small">
-        <el-form-item required>
-          <el-input v-model="editor.name" :placeholder="tt('stacks.namePlaceholder')" :disabled="!editor.isNew" />
-        </el-form-item>
-        <el-form-item :label="tt('stacks.envLabel')">
-          <el-input v-model="editor.env" type="textarea" :rows="4" class="mono" spellcheck="false" />
-        </el-form-item>
-        <el-form-item :label="tt('stacks.composeLabel')">
-          <el-input v-model="editor.composeYaml" type="textarea" :rows="14" class="mono" spellcheck="false" />
-        </el-form-item>
-        <p class="hint">{{ tt("stacks.composeHint") }}</p>
+    <el-dialog v-model="editor.visible" :title="editor.isNew ? tt('stacks.newTitle') : tt('stacks.editTitle', { name: editor.name })" width="760px" top="4vh" append-to-body>
+      <el-form label-position="top">
+        <div class="editor-top-row">
+          <el-form-item :label="tt('common.name')" required style="flex: 1">
+            <el-input v-model="editor.name" :placeholder="tt('stacks.namePlaceholder')" :disabled="!editor.isNew" />
+          </el-form-item>
+          <el-form-item v-if="editor.isNew" :label="tt('stacks.template')" style="width: 220px">
+            <el-select v-model="templateKey" @change="applyTemplate">
+              <el-option value="nginx_pg" label="Nginx + Postgres" />
+              <el-option value="redis" label="Redis Cache" />
+              <el-option value="jupyter" label="PyTorch + Jupyter" />
+              <el-option value="blank" label="Blank Service" />
+            </el-select>
+          </el-form-item>
+        </div>
+        <el-tabs v-model="editorTab" class="page-tabs">
+          <el-tab-pane :label="tt('stacks.composeLabel')" name="compose">
+            <el-input v-model="editor.composeYaml" type="textarea" :rows="15" class="mono" spellcheck="false" @keydown.tab.prevent="onTabIndent" />
+          </el-tab-pane>
+          <el-tab-pane :label="tt('stacks.envLabel')" name="env">
+            <el-input v-model="editor.env" type="textarea" :rows="10" class="mono" spellcheck="false" />
+          </el-tab-pane>
+        </el-tabs>
+        <p class="hint" style="margin: 8px 0 0">{{ tt("stacks.composeHint") }}</p>
       </el-form>
       <template #footer>
         <el-button @click="editor.visible = false">{{ tt("common.cancel") }}</el-button>
@@ -112,12 +130,33 @@ function envJSONToText(json) {
   }
 }
 
+const STACK_TEMPLATES = {
+  nginx_pg: {
+    compose: SAMPLE,
+    env: "DB_PASSWORD=change-me\n",
+  },
+  redis: {
+    compose: `services:\n  redis:\n    image: redis:7-alpine\n    ports:\n      - "6379:6379"\n    restart: unless-stopped\n`,
+    env: "",
+  },
+  jupyter: {
+    compose: `services:\n  notebook:\n    image: jupyter/scipy-notebook:latest\n    ports:\n      - "8888:8888"\n    environment:\n      JUPYTER_TOKEN: \${JUPYTER_TOKEN}\n`,
+    env: "JUPYTER_TOKEN=change-me\n",
+  },
+  blank: {
+    compose: `services:\n  app:\n    image: alpine:latest\n    command: ["sleep", "infinity"]\n`,
+    env: "",
+  },
+};
+
 export default {
   name: "Stacks",
   components: { ActionSheet, StackRunDialog },
   data() {
     return {
       search: "",
+      editorTab: "compose",
+      templateKey: "nginx_pg",
       s: store,
       editor: { visible: false, isNew: true, id: 0, name: "", env: "", composeYaml: "", saving: false },
       run: { visible: false, title: "" },
@@ -180,7 +219,26 @@ export default {
       const t = new Date(iso);
       return isNaN(t) ? iso : t.toLocaleString();
     },
+    applyTemplate(key) {
+      const tpl = STACK_TEMPLATES[key];
+      if (!tpl) return;
+      this.editor.composeYaml = tpl.compose;
+      this.editor.env = tpl.env;
+    },
+    onTabIndent(e) {
+      const el = e.target;
+      if (!el || typeof el.selectionStart !== "number") return;
+      const start = el.selectionStart;
+      const end = el.selectionEnd;
+      const val = this.editor.composeYaml || "";
+      this.editor.composeYaml = val.slice(0, start) + "  " + val.slice(end);
+      this.$nextTick(() => {
+        el.selectionStart = el.selectionEnd = start + 2;
+      });
+    },
     openEditor(stack) {
+      this.editorTab = "compose";
+      this.templateKey = "nginx_pg";
       this.editor = {
         visible: true,
         isNew: !stack,
@@ -248,14 +306,13 @@ export default {
       }
     },
     runDeploy(id) {
-      // Reopen the existing terminal if the same stack is still deploying.
       if (stackRun.active && stackRun.stackId === id && stackRun.verb === "up") {
         this.run = { visible: true, title: tt("stacks.deployTitle") };
         return;
       }
       Object.assign(stackRun, { active: true, stackId: id, verb: "up", lines: [], error: "", done: false });
       this.run = { visible: true, title: tt("stacks.deployTitle") };
-      this.runStackStream(id, "up", "deployed");
+      this.runStackStream(id, "up");
     },
     runDown(id) {
       if (stackRun.active && stackRun.stackId === id && stackRun.verb === "down") {
@@ -264,7 +321,7 @@ export default {
       }
       Object.assign(stackRun, { active: true, stackId: id, verb: "down", lines: [], error: "", done: false });
       this.run = { visible: true, title: tt("stacks.downTitle") };
-      this.runStackStream(id, "down", "torn down");
+      this.runStackStream(id, "down");
     },
     async runStackStream(id, verb) {
       const stack = (store.stacks || []).find((x) => x.id === id);
@@ -294,7 +351,6 @@ export default {
           return;
         }
         await readSSE(res, (event, data) => {
-          // Ignore stale output if the user switched to a different stack/verb.
           if (!isActive()) return;
           if (event === "progress") {
             const line = data.message || "";
@@ -353,7 +409,7 @@ export default {
 </script>
 
 <style scoped>
-.card-head h2 { flex: 1; }
+.editor-top-row { display: flex; gap: 12px; align-items: flex-start; }
+.stack-actions { display: flex; align-items: center; gap: 6px; }
 .tag-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; }
-.ok-text { color: var(--ok) !important; }
 </style>

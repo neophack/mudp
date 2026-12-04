@@ -1,53 +1,60 @@
 <template>
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ tt("volumes.title") }}</h2>
-      <div v-if="canMutate()" class="head-actions">
-        <el-button size="small" @click="prune">{{ tt("volumes.pruneUnused") }}</el-button>
-        <el-button size="small" type="primary" @click="dialog = true">{{ tt("volumes.newVolume") }}</el-button>
+  <div class="stack">
+    <div class="toolbar">
+      <el-input v-model="search" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 260px" />
+      <div class="spacer"></div>
+      <div v-if="canMutate()" class="page-actions">
+        <el-button @click="prune">{{ tt("volumes.pruneUnused") }}</el-button>
+        <el-button type="primary" @click="dialog = true">{{ tt("volumes.newVolume") }}</el-button>
       </div>
     </div>
-    <div v-if="s.sectionErrors.volumes" class="error-box">
-      ✗ {{ tt("volumes.loadFailed") }}
-      <el-button size="small" style="margin-left: 12px" @click="retryLoad">{{ tt("common.retry") }}</el-button>
-    </div>
-    <el-input v-model="search" :placeholder="tt('common.search')" prefix-icon="Search" clearable size="small" style="width: min(260px, 100%); margin-bottom: 10px" />
-    <el-table
-      :data="filtered"
-      size="small"
-      :empty-text="tt('volumes.noVolumesCreate')"
-      :row-class-name="s.isMobile ? 'row-tappable' : ''"
-      @row-click="onRowClick"
-    >
-      <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 220">
-        <template #default="{ row }">
-          <div class="primary-line" :title="row.name">{{ row.name }}</div>
-          <div class="secondary-line mono" :title="row.fullName || row.name">{{ row.fullName || row.name }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('volumes.colDriver')" width="100">
-        <template #default="{ row }"><span class="secondary-line">{{ row.driver }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.size')" width="100">
-        <template #default="{ row }">{{ fmtMB(row.sizeMb) }}</template>
-      </el-table-column>
-      <el-table-column :label="tt('volumes.colInUse')" :width="s.isMobile ? 88 : 110">
-        <template #default="{ row }">
-          <el-tag size="small" :type="row.inUse ? 'success' : 'info'">{{ row.inUse ? tt("volumes.inUse") : tt("volumes.free") }}</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="110">
-        <template #default="{ row }"><span class="secondary-line" :title="displayNameForUsername(row.owner)">{{ displayNameForUsername(row.owner) || "—" }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="110" fixed="right">
-        <template #default="{ row }">
-          <el-button link icon="FolderOpened" :title="tt('volumes.browseFiles')" @click="browse(row)" />
-          <el-button v-if="canMutate()" link icon="Delete" class="danger-text" :title="tt('volumes.delete')" @click="remove(row)" />
-        </template>
-      </el-table-column>
-    </el-table>
 
-    <!-- Phone-width rows: tap for the bottom action sheet. -->
+    <div v-if="s.sectionErrors.volumes" class="card">
+      <div class="error-box">
+        <span>✗ {{ tt("volumes.loadFailed") }}</span>
+        <el-button size="small" @click="retryLoad">{{ tt("common.retry") }}</el-button>
+      </div>
+    </div>
+
+    <div class="card">
+      <el-table
+        :data="filtered"
+        size="small"
+        :empty-text="tt('volumes.noVolumesCreate')"
+        :row-class-name="s.isMobile ? 'row-tappable' : ''"
+        @row-click="onRowClick"
+      >
+        <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 220">
+          <template #default="{ row }">
+            <div class="primary-line" :title="row.name">{{ row.name }}</div>
+            <div class="secondary-line mono" :title="row.fullName || row.name">{{ row.fullName || row.name }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('volumes.colDriver')" width="100">
+          <template #default="{ row }"><el-tag size="small" type="info">{{ row.driver }}</el-tag></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.size')" width="110">
+          <template #default="{ row }"><span class="tabular">{{ fmtMB(row.sizeMb) }}</span></template>
+        </el-table-column>
+        <el-table-column :label="tt('volumes.colInUse')" :width="s.isMobile ? 88 : 110">
+          <template #default="{ row }">
+            <el-tag size="small" :type="row.inUse ? 'success' : 'info'">{{ row.inUse ? tt("volumes.inUse") : tt("volumes.free") }}</el-tag>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="120">
+          <template #default="{ row }"><span class="secondary-line" :title="displayNameForUsername(row.owner)">{{ displayNameForUsername(row.owner) || "—" }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="150" fixed="right">
+          <template #default="{ row }">
+            <div class="vol-actions">
+              <el-button size="small" @click="browse(row)">{{ tt("volumes.browseFiles") }}</el-button>
+              <el-button v-if="canMutate()" link icon="Delete" class="danger-text" :title="tt('volumes.delete')" @click="remove(row)" />
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <action-sheet
       v-model:visible="sheet.visible"
       :title="sheet.row?.name || ''"
@@ -57,18 +64,18 @@
       @select="onSheetSelect"
     />
 
-    <el-dialog v-model="dialog" :title="tt('volumes.newTitle')" width="420px" append-to-body>
-      <el-form label-position="top" size="small">
-        <el-form-item required>
+    <el-dialog v-model="dialog" :title="tt('volumes.newTitle')" width="440px" append-to-body>
+      <el-form label-position="top">
+        <el-form-item :label="tt('common.name')" required>
           <el-input v-model="form.name" :placeholder="tt('volumes.namePlaceholder')" />
         </el-form-item>
-        <el-form-item>
+        <el-form-item :label="tt('volumes.colDriver')">
           <el-select v-model="form.driver" style="width: 100%">
             <el-option value="local" label="local" />
             <el-option value="nfs" label="nfs" />
           </el-select>
         </el-form-item>
-        <p class="hint">{{ tt("volumes.ownedHint") }}</p>
+        <p class="hint" style="margin: 0">{{ tt("volumes.ownedHint") }}</p>
       </el-form>
       <template #footer>
         <el-button @click="dialog = false">{{ tt("common.cancel") }}</el-button>
@@ -85,6 +92,7 @@ import { ElMessage, ElMessageBox } from "element-plus";
 import { api } from "@/api";
 import { store, canMutate, refreshSection, displayNameForUsername } from "@/store";
 import { tt, errText } from "@/i18n";
+import { fmtMB } from "@/utils/format";
 import VolumeFilesDialog from "@/components/volume/VolumeFilesDialog.vue";
 import ActionSheet from "@/components/ActionSheet.vue";
 
@@ -132,11 +140,7 @@ export default {
       if (item.key === "browse") this.browse(row);
       else if (item.key === "delete" && canMutate()) this.remove(row);
     },
-    fmtMB(mb) {
-      if (!mb || mb <= 0) return "0 MB";
-      if (mb < 1024) return `${Math.round(mb)} MB`;
-      return `${(mb / 1024).toFixed(1)} GB`;
-    },
+    fmtMB,
     browse(v) {
       this.files = { visible: true, name: v.fullName || v.name, display: v.name };
     },
@@ -189,6 +193,5 @@ export default {
 </script>
 
 <style scoped>
-.card-head h2 { flex: 1; }
-.head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.vol-actions { display: flex; align-items: center; gap: 6px; }
 </style>

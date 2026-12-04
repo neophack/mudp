@@ -86,10 +86,11 @@ export default {
   max-height: 60vh;
   background: var(--card);
   color: var(--ink);
-  border-radius: 10px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
   padding: 12px;
   z-index: 2100;
-  box-shadow: var(--card-shadow, 0 10px 30px rgba(0, 0, 0, 0.2));
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.16);
   display: flex;
   flex-direction: column;
 }

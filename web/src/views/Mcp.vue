@@ -1,42 +1,40 @@
 <template>
   <div class="stack">
     <section class="card mcp-hero">
-      <div>
+      <div class="mcp-hero-copy">
         <span class="mcp-eyebrow">{{ tt("mcp.remoteAgent") }}</span>
         <h2>{{ tt("mcp.heroTitle") }}</h2>
         <p>{{ tt("mcp.heroDesc") }}</p>
       </div>
       <div class="mcp-flow" aria-label="MCP connection flow">
-        <span>{{ tt("mcp.flowSelect") }}</span><strong>1</strong>
-        <span>{{ tt("mcp.flowCreate") }}</span><strong>2</strong>
-        <span>{{ tt("mcp.flowCopy") }}</span><strong>3</strong>
+        <div class="mcp-step"><strong>1</strong><span>{{ tt("mcp.flowSelect") }}</span></div>
+        <el-icon class="mcp-step-arrow"><ArrowRight /></el-icon>
+        <div class="mcp-step"><strong>2</strong><span>{{ tt("mcp.flowCreate") }}</span></div>
+        <el-icon class="mcp-step-arrow"><ArrowRight /></el-icon>
+        <div class="mcp-step"><strong>3</strong><span>{{ tt("mcp.flowCopy") }}</span></div>
       </div>
     </section>
 
-    <!-- Public link for MCP clients that cannot reach the LAN address. The
-         domain is safe to show: it is useless without a token and only
-         reaches containers on the configured safe network. -->
     <section class="card">
       <div class="card-head">
         <h2>{{ tt("mcp.externalAccess") }}</h2>
-        <span class="hint">{{ remote && remote.enabled ? tt("mcp.safeNetworkNote", { net: remote.safeNetwork || "-" }) : tt("mcp.notConfigured") }}</span>
+        <el-tag size="small" :type="remote && remote.enabled ? 'success' : 'info'">
+          {{ remote && remote.enabled ? tt("mcp.safeNetworkNote", { net: remote.safeNetwork || "-" }) : tt("mcp.notConfigured") }}
+        </el-tag>
       </div>
       <template v-if="remote && remote.enabled">
-        <p class="hint">{{ tt("mcp.externalHintOn") }}</p>
-        <div class="mcp-copy-row">
-          <code class="mcp-code mcp-code-inline">{{ remote.baseUrl || "" }}</code>
-          <el-button size="small" @click="copy(remote.baseUrl || '')">{{ tt("common.copy") }}</el-button>
-        </div>
-        <p class="hint">{{ tt("mcp.onlyContainers", { net: remote.safeNetwork || "" }) }}</p>
+        <p class="hint" style="margin-top: 0">{{ tt("mcp.externalHintOn") }}</p>
+        <code-block :code="remote.baseUrl || ''" title="Public Base URL" />
+        <p class="hint" style="margin-bottom: 0; margin-top: 8px">{{ tt("mcp.onlyContainers", { net: remote.safeNetwork || "" }) }}</p>
       </template>
-      <p v-else class="hint">{{ tt("mcp.externalHintOff", { hint: isAdmin() ? tt("mcp.externalAdminHint") : tt("mcp.externalUserHint") }) }}</p>
+      <p v-else class="hint" style="margin: 0">{{ tt("mcp.externalHintOff", { hint: isAdmin() ? tt("mcp.externalAdminHint") : tt("mcp.externalUserHint") }) }}</p>
     </section>
 
     <div class="mcp-main-grid">
       <section class="card">
         <div class="card-head">
           <h2>{{ tt("mcp.agentTools") }}</h2>
-          <span class="hint">{{ tt("mcp.scopedNote") }}</span>
+          <el-tag size="small" type="info">{{ tt("mcp.scopedNote") }}</el-tag>
         </div>
         <div class="mcp-tool-grid">
           <div v-for="g in toolGroups" :key="g.title" class="mcp-tool-group">
@@ -51,9 +49,9 @@
 
       <section v-if="canMutate()" class="card">
         <div class="card-head"><h2>{{ tt("mcp.createToken") }}</h2></div>
-        <el-form label-position="top" size="small" @submit.prevent="createToken">
-          <el-form-item :label="tt('mcp.containerLabel')">
-            <el-select v-model="form.containerId" style="width: 100%" required>
+        <el-form label-position="top" @submit.prevent="createToken">
+          <el-form-item :label="tt('mcp.containerLabel')" required>
+            <el-select v-model="form.containerId" style="width: 100%">
               <el-option value="" :label="tt('mcp.selectContainer')" :disabled="!containers.length" />
               <el-option v-for="c in containers" :key="c.id" :value="c.id" :label="c.name || c.fullName || c.id.slice(0, 12)" />
             </el-select>
@@ -69,11 +67,11 @@
               <el-option :value="720" :label="tt('mcp.expires30')" />
             </el-select>
           </el-form-item>
-          <el-button type="primary" native-type="submit" :loading="creating">{{ tt("mcp.createToken") }}</el-button>
+          <el-button type="primary" native-type="submit" :loading="creating" style="width: 100%">{{ tt("mcp.createToken") }}</el-button>
         </el-form>
       </section>
       <section v-else class="card">
-        <p class="hint">{{ tt("mcp.readonlyHint") }}</p>
+        <p class="hint" style="margin: 0">{{ tt("mcp.readonlyHint") }}</p>
       </section>
     </div>
 
@@ -86,7 +84,7 @@
         :row-class-name="s.isMobile ? 'row-tappable' : ''"
         @row-click="onRowClick"
       >
-        <el-table-column :label="tt('mcp.containerLabel')" :min-width="s.isMobile ? 150 : 170">
+        <el-table-column :label="tt('mcp.containerLabel')" :min-width="s.isMobile ? 150 : 180">
           <template #default="{ row }">
             <div class="primary-line">
               <span v-if="row.inUse" class="mcp-live-dot" :title="tt('mcp.inUse')"></span>
@@ -114,8 +112,6 @@
             <span v-else class="secondary-line">{{ row.expiresAt ? formatDate(row.expiresAt) : tt("mcp.never") }}</span>
           </template>
         </el-table-column>
-        <!-- Icon-only actions so every action of a row fits on one line; the
-             column is sized from the widest action set actually on screen. -->
         <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" :width="actionsColWidth" fixed="right">
           <template #default="{ row }">
             <div class="row-actions">
@@ -135,7 +131,6 @@
         </el-table-column>
       </el-table>
 
-      <!-- Phone-width rows: tap for the bottom action sheet. -->
       <action-sheet
         v-model:visible="sheet.visible"
         :title="sheet.row?.containerName || ''"
@@ -154,19 +149,16 @@
       </action-sheet>
     </section>
 
-    <!-- Copyable config dialog -->
-    <el-dialog v-model="config.visible" :title="tt('mcp.configTitle')" width="640px" top="4vh" append-to-body>
+    <el-dialog v-model="config.visible" :title="tt('mcp.configTitle')" width="660px" top="4vh" append-to-body>
       <template v-if="config.oldToken">
-        <p>{{ tt("mcp.oldTokenBody", { name: config.name || "" }) }}</p>
+        <p style="margin-top: 0">{{ tt("mcp.oldTokenBody", { name: config.name || "" }) }}</p>
         <p class="hint">{{ tt("mcp.oldTokenHint") }}</p>
         <div class="mcp-config-actions">
-          <el-button type="primary" size="small" :loading="rotating" @click="rotateToken(config.tokenId)">{{ tt("mcp.rotateAndView") }}</el-button>
+          <el-button type="primary" :loading="rotating" @click="rotateToken(config.tokenId)">{{ tt("mcp.rotateAndView") }}</el-button>
         </div>
       </template>
       <template v-else>
-        <p class="hint">{{ config.placeholder ? tt("mcp.notePlaceholder") : tt("mcp.noteDone") }}</p>
-        <!-- Scope toggle offered only when an admin published a domain AND this
-             token's container is on the safe network. -->
+        <p class="hint" style="margin-top: 0">{{ config.placeholder ? tt("mcp.notePlaceholder") : tt("mcp.noteDone") }}</p>
         <template v-if="config.remoteBase">
           <div class="mcp-config-section">
             <h4>{{ tt("mcp.whereFrom") }}</h4>
@@ -186,40 +178,27 @@
               <el-radio-button value="http">HTTP</el-radio-button>
             </el-radio-group>
           </div>
-          <el-input v-model="configText" type="textarea" :rows="8" class="mono" spellcheck="false" />
-          <div class="mcp-config-actions">
-            <el-button type="primary" size="small" @click="copy(configText)">{{ tt("mcp.copyConfig") }}</el-button>
-          </div>
+          <code-block :code="configText" title="mcpServers.json" max-height="240px" />
           <p class="hint">{{ transportHint }}</p>
         </div>
         <div v-if="config.scope === 'remote'" class="mcp-config-section">
           <h4>{{ tt("mcp.authHeader") }}</h4>
           <template v-if="config.externalKey">
             <p class="hint">{{ tt("mcp.authHeaderHint") }}</p>
-            <div class="mcp-copy-row">
-              <pre class="mcp-code">{{ authHeaderJson }}</pre>
-              <el-button size="small" @click="copy(authHeaderJson)">{{ tt("common.copy") }}</el-button>
-            </div>
-            <div class="mcp-copy-row">
-              <code class="mcp-code mcp-code-inline">Bearer {{ config.externalKey }}</code>
-              <el-button size="small" @click="copy(`Bearer ${config.externalKey}`)">{{ tt("common.copy") }}</el-button>
+            <code-block :code="authHeaderJson" title="Headers JSON" />
+            <div style="margin-top: 8px">
+              <code-block :code="`Bearer ${config.externalKey}`" title="Bearer Token" />
             </div>
           </template>
           <p v-else class="hint">{{ tt("mcp.noExternalKeyHint") }}</p>
         </div>
         <div class="mcp-config-section">
           <h4>{{ tt("mcp.endpoint") }}</h4>
-          <div class="mcp-copy-row">
-            <code class="mcp-code mcp-code-inline">{{ config.transport.toUpperCase() }}: {{ endpointFor(config.transport, activeBase) }}</code>
-            <el-button size="small" @click="copy(endpointFor(config.transport, activeBase))">{{ tt("common.copy") }}</el-button>
-          </div>
+          <code-block :code="endpointFor(config.transport, activeBase)" :title="config.transport.toUpperCase()" />
         </div>
         <div class="mcp-config-section">
           <h4>{{ tt("mcp.testCurl") }}</h4>
-          <div class="mcp-copy-row">
-            <pre class="mcp-code">{{ curlExample }}</pre>
-            <el-button size="small" @click="copy(curlExample)">{{ tt("common.copy") }}</el-button>
-          </div>
+          <code-block :code="curlExample" title="cURL" />
         </div>
       </template>
       <template #footer>
@@ -227,7 +206,6 @@
       </template>
     </el-dialog>
 
-    <!-- Usage log -->
     <el-dialog v-model="usage.visible" :title="tt('mcp.usageTitle', { name: usage.name || '', label: usage.label || '' })" width="560px" append-to-body>
       <div v-if="usage.loading" class="empty-state">{{ tt("mcp.loadingTokens") }}</div>
       <p v-else-if="usage.error" class="hint">{{ usage.error }}</p>
@@ -255,10 +233,10 @@ import { store, canMutate, isAdmin, displayNameForUsername } from "@/store";
 import { tt } from "@/i18n";
 import { actionsWidth } from "@/rowActions";
 import ActionSheet from "@/components/ActionSheet.vue";
+import CodeBlock from "@/components/ui/CodeBlock.vue";
 import { registerRouteRefresh, unregisterRouteRefresh } from "@/refresh";
 import { formatDate } from "@/lib/common.js";
 
-// Presentation-only mirror of the server tool registry (internal/mcp/tools.go).
 const TOOL_GROUPS_ZH = [
   {
     title: "文件与文本",
@@ -322,7 +300,7 @@ const TOOL_GROUPS_EN = [
 
 export default {
   name: "Mcp",
-  components: { ActionSheet },
+  components: { ActionSheet, CodeBlock },
   data() {
     return {
       s: store,
@@ -350,10 +328,6 @@ export default {
     sheetItems() {
       return this.rowActions(this.sheet.row);
     },
-    // Size the fixed column to the widest action set on screen so the icons
-    // never wrap onto a second line. Every row has the same action count now
-    // that the external-link copy moved into the config dialog (the list no
-    // longer carries the token cleartext to build that URL from).
     actionsColWidth() {
       let n = 0;
       for (const row of store.mcpTokens || []) {
@@ -361,18 +335,10 @@ export default {
       }
       return actionsWidth(n);
     },
-    remote() {
-      return store.mcpRemote;
-    },
-    remotePublished() {
-      return !!(store.mcpRemote && store.mcpRemote.enabled);
-    },
-    toolGroups() {
-      return tt("mcp.flowSelect").includes("选择") ? TOOL_GROUPS_ZH : TOOL_GROUPS_EN;
-    },
-    domainPublished() {
-      return !!(store.mcpRemote && store.mcpRemote.enabled && store.mcpRemote.baseUrl);
-    },
+    remote() { return store.mcpRemote; },
+    remotePublished() { return !!(store.mcpRemote && store.mcpRemote.enabled); },
+    toolGroups() { return tt("mcp.flowSelect").includes("选择") ? TOOL_GROUPS_ZH : TOOL_GROUPS_EN; },
+    domainPublished() { return !!(store.mcpRemote && store.mcpRemote.enabled && store.mcpRemote.baseUrl); },
     activeBase() {
       return this.config.scope === "remote" && this.config.remoteBase ? this.config.remoteBase : window.location.origin;
     },
@@ -399,18 +365,15 @@ export default {
       const auth = this.config.scope === "remote" && this.config.externalKey
         ? `  -H "Authorization: Bearer ${this.config.externalKey}" \\\n` : "";
       if (this.config.transport === "http") {
-        return `# Streamable HTTP: one POST per JSON-RPC request.\n` +
-          `curl -X POST "${base}/mcp/${token}" \\\n` +
+        return `curl -X POST "${base}/mcp/${token}" \\\n` +
           `  -H "Content-Type: application/json" \\\n` +
           auth +
           `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
       }
       const authLine = this.config.scope === "remote" && this.config.externalKey
         ? ` \\\n  -H "Authorization: Bearer ${this.config.externalKey}"` : "";
-      return `# 1. Open the SSE stream to get the message endpoint:\n` +
-        `curl -N ${base}/mcp/${token}/sse${authLine}\n\n` +
-        `# 2. POST a JSON-RPC request to the endpoint URL printed above, e.g.:\n` +
-        `curl -X POST "${base}/mcp/${token}/messages?session=SESSION_ID" \\\n` +
+      return `# 1. Open SSE stream:\ncurl -N ${base}/mcp/${token}/sse${authLine}\n\n` +
+        `# 2. POST JSON-RPC request:\ncurl -X POST "${base}/mcp/${token}/messages?session=SESSION_ID" \\\n` +
         `  -H "Content-Type: application/json" \\\n` +
         auth +
         `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'`;
@@ -445,16 +408,12 @@ export default {
       this.sheet.visible = false;
       this.runRowAction(item, row);
     },
-    // One action list per row, shared by the desktop icon column and the phone
-    // action sheet so the two surfaces can never drift apart.
     rowActions(r) {
       if (!r) return [];
       const items = [
         { key: "cfg", label: tt("mcp.viewConfig"), icon: "Document" },
         { key: "log", label: tt("mcp.usageLog"), icon: "DataLine" },
       ];
-      // The external key only matters once an admin published a remote
-      // domain; on a LAN deployment there is nothing to authenticate.
       if (canMutate() && this.remotePublished) items.push({ key: "gen", label: tt("mcp.generateExternalKey"), icon: "Key" });
       if (canMutate()) items.push({ key: "del", label: tt("mcp.deleteToken"), icon: "Delete", danger: true });
       return items;
@@ -484,7 +443,6 @@ export default {
       } catch {
         store.mcpTokens = [];
       }
-      // The public hostname an admin bound to the MCP-only listener, if any.
       try {
         store.mcpRemote = (await api("/api/mcp/remote")) || null;
       } catch {
@@ -493,8 +451,6 @@ export default {
     },
     async createToken() {
       if (!this.form.containerId) {
-        // A token targets one container: with none in the workspace the toast
-        // alone is a dead end, so offer the jump to the Containers page.
         if (!(store.containers || []).length) {
           try {
             await ElMessageBox.confirm(tt("mcp.noContainers"), tt("mcp.createToken"), {
@@ -524,9 +480,6 @@ export default {
         ElMessage.success(tt("mcp.tokenCreated"));
         await this.refreshTokens();
         this.form = { containerId: "", label: "", expiresInHours: 0 };
-        // Look the new token up so its onSafeNetwork flag carries into the
-        // config dialog — a fresh token has no external link unless its
-        // container is on the safe network.
         const created = (store.mcpTokens || []).find((tk) => tk.id === res.id);
         this.openConfigRaw(res.token, "", res.label || "", false, created ? created.onSafeNetwork : false, "local");
       } catch (err) {
@@ -535,9 +488,6 @@ export default {
         this.creating = false;
       }
     },
-    // Tokens are hash-only on the server: the cleartext is shown exactly once
-    // at creation/rotation. Viewing an existing token's config therefore
-    // offers rotation, which mints a fresh cleartext and reopens the dialog.
     showConfig(tk) {
       this.config = { ...this.config, visible: true, oldToken: true, name: tk.containerName, tokenId: tk.id };
     },
@@ -590,10 +540,6 @@ export default {
         ElMessage.success(tt("mcp.externalKeyGenerated"));
         await this.refreshTokens();
         const updated = (store.mcpTokens || []).find((x) => x.id === res.id);
-        // Opens straight to the External scope the new credential matters for.
-        // The main token cleartext is one-shot (creation/rotation only), so the
-        // dialog opens with just the new external key; rotating the main token
-        // later re-fills the URL.
         this.openConfigRaw("", res.externalKey, res.label || tk.label || "", false, !!updated?.onSafeNetwork, "remote");
       } catch (err) {
         ElMessage.error(err.message || tt("mcp.generateExternalKeyFail"));
@@ -638,40 +584,45 @@ export default {
 </script>
 
 <style scoped>
-.mcp-hero { display: flex; gap: 20px; align-items: center; justify-content: space-between; flex-wrap: wrap; background: linear-gradient(135deg, #0b1220, #1e3a8a); color: #e2e8f0; border: none; }
-.mcp-hero h2 { margin: 6px 0; }
-.mcp-eyebrow { font-size: 11px; letter-spacing: 2px; text-transform: uppercase; color: #93c5fd; }
-.mcp-flow { display: flex; align-items: center; gap: 8px; font-size: 12.5px; flex-wrap: wrap; }
-.mcp-flow strong { width: 22px; height: 22px; border-radius: 50%; background: rgba(147, 197, 253, 0.2); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
-.mcp-main-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-.mcp-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
-.mcp-tool-group-title { margin: 0 0 8px; font-size: 12.5px; color: var(--muted); }
-.mcp-tool { margin-bottom: 6px; }
-.mcp-tool-name { background: var(--brand-tint); color: var(--brand); border-radius: 4px; padding: 1px 6px; font-size: 11.5px; }
-.mcp-tool-desc { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+.mcp-hero {
+  display: flex;
+  gap: 24px;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, color-mix(in srgb, var(--brand) 14%, var(--card)), var(--card));
+  border-color: var(--brand-tint-line);
+}
+.mcp-hero-copy { flex: 1; min-width: 260px; }
+.mcp-hero h2 { margin: 4px 0 6px; font-size: 18px; }
+.mcp-hero p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+.mcp-eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase; color: var(--brand); }
+.mcp-flow { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mcp-step { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: var(--radius-ctrl); background: var(--surface-subtle); border: 1px solid var(--line); font-size: 12.5px; font-weight: 600; }
+.mcp-step strong { width: 20px; height: 20px; border-radius: 50%; background: var(--brand); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
+.mcp-step-arrow { color: var(--muted); }
+.mcp-main-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+.mcp-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
+.mcp-tool-group-title { margin: 0 0 8px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.mcp-tool { margin-bottom: 8px; }
+.mcp-tool-name { background: var(--brand-tint); color: var(--brand); border-radius: 4px; padding: 2px 6px; font-size: 11.5px; font-weight: 600; }
+.mcp-tool-desc { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.45; }
 .card-head h2 { flex: 1; }
-.mcp-copy-row { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 10px; }
-.mcp-code { background: #0f172a; color: #cbd5e1; border-radius: 8px; padding: 10px; font-size: 12px; flex: 1; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
-.mcp-code-inline { padding: 6px 10px; }
-.mcp-config-section { margin-bottom: 14px; }
-.mcp-config-section h4 { margin: 0 0 6px; font-size: 13px; }
-.mcp-transport-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.mcp-config-section { margin-bottom: 16px; }
+.mcp-config-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }
+.mcp-transport-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.mcp-transport-row h4 { margin: 0; }
 .mcp-config-actions { margin-top: 8px; display: flex; justify-content: flex-end; }
-.mcp-live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 6px; }
-/* Pulse via a scaled pseudo-element (transform+opacity, composited) — an
-   animated box-shadow repaints the dot every frame for the same effect. */
-.mcp-live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: rgba(34, 197, 94, 0.5); animation: mcp-pulse 1.6s var(--ease-out, ease-out) infinite; }
+.mcp-live-dot { position: relative; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--ok); margin-right: 6px; }
+.mcp-live-dot::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: color-mix(in srgb, var(--ok) 50%, transparent); animation: mcp-pulse 1.6s var(--ease-out) infinite; }
 @keyframes mcp-pulse { from { transform: scale(1); opacity: 0.7; } to { transform: scale(2.4); opacity: 0; } }
 .mcp-log-list { list-style: none; margin: 0; padding: 0; max-height: 50vh; overflow-y: auto; }
 .mcp-log-list li { border-top: 1px solid var(--line); padding: 8px 0; }
 .mcp-log-head { display: flex; justify-content: space-between; gap: 10px; }
 .mcp-log-tool { background: var(--brand-tint); color: var(--brand); border-radius: 4px; padding: 1px 6px; font-size: 11.5px; }
 .mcp-log-args { display: block; color: var(--muted); font-size: 11.5px; margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-/* Live dot + name share the primary line; the name itself carries the
-   ellipsis so long container names clip with "…" (full text on hover). */
 .primary-line { display: flex; align-items: center; }
 .mcp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .sheet-meta { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 12px; }
 .sheet-meta-line { color: var(--muted); font-size: 12px; word-break: break-word; }
 @media (max-width: 1000px) { .mcp-main-grid { grid-template-columns: minmax(0, 1fr); } }

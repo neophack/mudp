@@ -136,8 +136,11 @@ export function removeJob(id) {
 }
 
 export function clearCompletedJobs() {
-  // Keep running jobs (both client and server-side) so a clear mid-backup
-  // doesn't drop a still-active server job from view.
+  // Record dismissed server-side backup jobs so they do not reappear on the
+  // next poll tick, while keeping all still-active jobs in view.
+  for (const j of store.jobs || []) {
+    if (!j.active && j.server) dismissedBackupIds.add(j.id);
+  }
   store.jobs = (store.jobs || []).filter((j) => j.active);
 }
 

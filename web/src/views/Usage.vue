@@ -1,5 +1,12 @@
 <template>
   <div class="stack">
+    <div class="tile-row">
+      <stat-card icon="containers" tint="blue" :label="tt('usage.colContainers')" :value="totalContainers" />
+      <stat-card icon="memory" tint="green" :label="tt('usage.colMemory')" :value="`${totalMemMb.toFixed(0)} MB`" />
+      <stat-card icon="disks" tint="orange" :label="tt('usage.colDisk')" :value="`${totalDiskMb.toFixed(0)} MB`" />
+      <stat-card icon="hardware" tint="purple" :label="tt('usage.last24h')" :value="trends.length" />
+    </div>
+
     <div class="card">
       <div class="card-head"><h2>{{ tt("usage.resourceUsage") }}</h2></div>
       <el-table :data="rows" size="small" :empty-text="tt('usage.noUsage')">
@@ -7,28 +14,28 @@
           <template #default="{ row }"><span class="primary-line" :title="displayName(row) || row.username">{{ displayName(row) }}</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colContainers')" width="100">
-          <template #default="{ row }">{{ row.containers }}</template>
+          <template #default="{ row }"><span class="tabular">{{ row.containers }}</span></template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colMemory')" width="100">
-          <template #default="{ row }">{{ (row.memoryMb || 0).toFixed(0) }} MB</template>
+        <el-table-column :label="tt('usage.colMemory')" width="110">
+          <template #default="{ row }"><span class="tabular">{{ (row.memoryMb || 0).toFixed(0) }} MB</span></template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colDisk')" width="100">
-          <template #default="{ row }">{{ (row.diskMb || 0).toFixed(0) }} MB</template>
+        <el-table-column :label="tt('usage.colDisk')" width="110">
+          <template #default="{ row }"><span class="tabular">{{ (row.diskMb || 0).toFixed(0) }} MB</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colGpu')" min-width="110">
           <template #default="{ row }"><span class="secondary-line" :title="row.gpu">{{ row.gpu || "none" }}</span></template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colGpuUsage')" width="100">
+        <el-table-column :label="tt('usage.colGpuUsage')" width="105">
           <template #default="{ row }">
             <span v-if="!row.gpu || row.gpu === 'none'" class="hint">n/a</span>
-            <span v-else>{{ (row.gpuPct || 0).toFixed(1) }}%</span>
+            <span v-else class="tabular">{{ (row.gpuPct || 0).toFixed(1) }}%</span>
           </template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colGpuMemory')" width="130">
+        <el-table-column :label="tt('usage.colGpuMemory')" width="140">
           <template #default="{ row }">
             <template v-if="row.gpu && row.gpu !== 'none' && row.gpuMemTotalMb">
-              <div>{{ (row.gpuMemMb || 0).toFixed(0) }} / {{ row.gpuMemTotalMb.toFixed(0) }} MB</div>
-              <div class="secondary-line">{{ ((row.gpuMemPct || ((row.gpuMemMb / row.gpuMemTotalMb) * 100)) || 0).toFixed(1) }}%</div>
+              <div class="tabular">{{ (row.gpuMemMb || 0).toFixed(0) }} / {{ row.gpuMemTotalMb.toFixed(0) }} MB</div>
+              <div class="secondary-line tabular">{{ ((row.gpuMemPct || ((row.gpuMemMb / row.gpuMemTotalMb) * 100)) || 0).toFixed(1) }}%</div>
             </template>
             <span v-else class="hint">n/a</span>
           </template>
@@ -42,9 +49,9 @@
       <div v-else class="stats-grid">
         <div v-for="tr in trends" :key="tr.user" class="stat-card">
           <div class="stat-card-head ellipsis" :title="displayNameForUsername(tr.user)">{{ displayNameForUsername(tr.user) }}</div>
-          <div class="stat-card-value">{{ tr.maxCpu }}% {{ tt("hardware.cpu") }}</div>
-          <div class="stat-card-sub">{{ tt("usage.peakGpu", { mem: tr.maxMem, gpu: tr.maxGpu }) }}</div>
-          <spark :series="tr.cpu" height="34px" />
+          <div class="stat-card-value tabular">{{ tr.maxCpu }}% {{ tt("hardware.cpu") }}</div>
+          <div class="stat-card-sub tabular">{{ tt("usage.peakGpu", { mem: tr.maxMem, gpu: tr.maxGpu }) }}</div>
+          <spark :series="tr.cpu" height="36px" />
         </div>
       </div>
     </div>
@@ -59,10 +66,10 @@
           <template #default="{ row }"><span class="ellipsis" :title="row.container">{{ row.container || "" }}</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colPid')" width="90">
-          <template #default="{ row }"><span class="mono">{{ row.pid || "" }}</span></template>
+          <template #default="{ row }"><span class="mono tabular">{{ row.pid || "" }}</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colCpu')" width="90">
-          <template #default="{ row }">{{ (row.cpuPct || 0).toFixed(1) }}%</template>
+          <template #default="{ row }"><span class="tabular">{{ (row.cpuPct || 0).toFixed(1) }}%</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colCommand')" min-width="220">
           <template #default="{ row }"><span class="secondary-line mono" :title="row.command">{{ row.command || "" }}</span></template>
@@ -78,6 +85,7 @@ import { store, isAdmin, displayName, displayNameForUsername } from "@/store";
 import { tt } from "@/i18n";
 import { registerRouteRefresh, unregisterRouteRefresh } from "@/refresh";
 import SparkE from "@/components/SparkE.vue";
+import StatCard from "@/components/ui/StatCard.vue";
 
 function avg(values) {
   if (!values.length) return 0;
@@ -86,7 +94,7 @@ function avg(values) {
 
 export default {
   name: "Usage",
-  components: { Spark: SparkE },
+  components: { Spark: SparkE, StatCard },
   data() {
     return { history: [], processes: [] };
   },
@@ -106,6 +114,15 @@ export default {
         gpuMemTotalMb: cs.reduce((sum, c) => sum + (c.gpuMemTotalMb || 0), 0),
       }];
     },
+    totalContainers() {
+      return this.rows.reduce((s, r) => s + (r.containers || 0), 0);
+    },
+    totalMemMb() {
+      return this.rows.reduce((s, r) => s + (r.memoryMb || 0), 0);
+    },
+    totalDiskMb() {
+      return this.rows.reduce((s, r) => s + (r.diskMb || 0), 0);
+    },
     trends() {
       const byUser = new Map();
       for (const s of this.history || []) {
@@ -115,16 +132,12 @@ export default {
         byUser.set(key, list);
       }
       return [...byUser.entries()].slice(0, 12).map(([user, list]) => {
-        // Samples are per-container, but each snapshot round shares one
-        // timestamp: aggregate per timestamp so the trend reflects the user's
-        // total footprint, not the largest single container reading.
         const byTs = new Map();
         for (const x of list) {
           const ts = x.createdAt || "";
           const agg = byTs.get(ts) || { cpu: 0, mem: 0, gpu: 0 };
           agg.cpu += x.cpuPct || 0;
           agg.mem += x.memMb || 0;
-          // GPU % is already a per-user average in the snapshot; don't double-sum.
           agg.gpu = Math.max(agg.gpu, x.gpuPct || 0);
           byTs.set(ts, agg);
         }
@@ -167,10 +180,10 @@ export default {
 </script>
 
 <style scoped>
-.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; }
-.stat-card { border: 1px solid var(--line); border-radius: 10px; padding: 12px; }
-.stat-card-head { color: var(--muted); font-size: 12px; }
-.stat-card-value { font-size: 18px; font-weight: 700; margin-top: 4px; }
+.stats-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.stat-card { background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-ctrl); padding: 14px; }
+.stat-card-head { color: var(--muted); font-size: 12px; font-weight: 600; }
+.stat-card-value { font-size: 20px; font-weight: 700; margin-top: 4px; }
 .stat-card-sub { margin-top: 4px; font-size: 12px; color: var(--muted); }
-.spark-box { margin-top: 6px; }
+.spark-box { margin-top: 8px; }
 </style>

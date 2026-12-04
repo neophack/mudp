@@ -1,22 +1,35 @@
 <template>
-  <!-- Volume file browser: browse/upload/download/delete/rename files inside a
-       mudp-managed volume via its host mountpoint (server-side). Single-pane. -->
-  <el-dialog :model-value="visible" :title="tt('volfiles.title', { name: display })" width="860px" top="4vh" append-to-body @update:model-value="onVisible">
+  <el-dialog :model-value="visible" :title="tt('volfiles.title', { name: display })" width="880px" top="4vh" append-to-body @update:model-value="onVisible">
     <div class="files-toolbar">
       <el-button v-if="canMutate()" type="primary" size="small" :title="tt('volfiles.uploadTitle')" :disabled="busy" @click="pick">{{ tt("volfiles.upload") }}</el-button>
       <input ref="picker" type="file" multiple hidden @change="onPicked" />
-      <el-button v-if="canMutate()" size="small" :title="tt('volfiles.newFolder')" :disabled="busy" @click="newFolder">📁 {{ tt("volfiles.newFolder") }}</el-button>
-      <el-button v-if="canMutate()" size="small" type="danger" plain :title="tt('volfiles.deleteTitle')" :disabled="busy" @click="deleteSelected">✕ {{ tt("common.delete") }}</el-button>
-      <el-button size="small" :disabled="busy" @click="goUp">{{ tt("volfiles.up") }}</el-button>
-      <code class="mono pane-path">/{{ path }}</code>
-      <span class="hint">{{ status }}</span>
+      <el-button v-if="canMutate()" size="small" icon="FolderAdd" :title="tt('volfiles.newFolder')" :disabled="busy" @click="newFolder">{{ tt("volfiles.newFolder") }}</el-button>
+      <el-button v-if="canMutate()" size="small" type="danger" plain icon="Delete" :title="tt('volfiles.deleteTitle')" :disabled="busy || !selected.length" @click="deleteSelected">{{ tt("common.delete") }}</el-button>
+      <el-button size="small" :disabled="busy || !path" @click="goUp">{{ tt("volfiles.up") }}</el-button>
+      <el-button size="small" icon="Refresh" :loading="loading" @click="load" />
+      <div class="pane-crumbs mono">
+        <button type="button" class="crumb-btn" @click="open('')">/</button>
+        <template v-for="(seg, idx) in crumbs" :key="idx">
+          <button type="button" class="crumb-btn" @click="open(seg.path)">{{ seg.name }}</button>
+          <span v-if="idx < crumbs.length - 1" class="crumb-sep">/</span>
+        </template>
+      </div>
+      <el-input v-model="filter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable style="width: 170px" />
     </div>
-    <el-table :data="sortedItems" size="small" height="420" :empty-text="tt('volfiles.emptyFolder')" @selection-change="onSel">
+    <p v-if="status" class="hint" style="margin: 0 0 8px">{{ status }}</p>
+    <el-table v-loading="loading" :data="sortedItems" size="small" height="420" :empty-text="tt('volfiles.emptyFolder')" @selection-change="onSel">
       <el-table-column type="selection" width="36" />
       <el-table-column :label="tt('common.name')">
         <template #default="{ row }">
-          <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="open(row.path)">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</el-button>
-          <span v-else class="ellipsis" :title="row.name">{{ row.dir ? "📁" : "📄" }} {{ row.name }}</span>
+          <el-button v-if="row.dir" link class="file-name" :title="row.name" @click="open(row.path)">
+            <el-icon class="file-icon folder"><FolderOpened /></el-icon>{{ row.name }}
+          </el-button>
+          <el-button v-else-if="isPreviewable(row)" link class="file-name" :title="row.name" @click="previewFile(row)">
+            <el-icon class="file-icon"><Document /></el-icon>{{ row.name }}
+          </el-button>
+          <span v-else class="file-row-text ellipsis" :title="row.name">
+            <el-icon class="file-icon"><Document /></el-icon>{{ row.name }}
+          </span>
         </template>
       </el-table-column>
       <el-table-column :label="tt('common.size')" width="90">
@@ -35,6 +48,14 @@
         </template>
       </el-table-column>
     </el-table>
+
+    <el-dialog v-model="preview.visible" :title="preview.name" width="680px" top="5vh" append-to-body>
+      <div v-if="preview.loading" class="empty-state">{{ tt("common.loadingDots") }}</div>
+      <div v-else-if="preview.isImage" class="preview-img-wrap">
+        <img :src="preview.url" :alt="preview.name" class="preview-img" />
+      </div>
+      <code-block v-else :code="preview.text" :title="preview.name" max-height="420px" />
+    </el-dialog>
   </el-dialog>
 </template>
 
@@ -47,13 +68,15 @@ import { uploadWithProgress } from "@/lib/upload.js";
 import { hashFileCRC32 } from "@/lib/hashfile.js";
 import { uploadLargeFile } from "@/lib/chunkupload.js";
 import { showUploadOverlay } from "@/uploadOverlay";
+import CodeBlock from "@/components/ui/CodeBlock.vue";
 
-// Files at or above this size use the chunked/resumable protocol (per-chunk
-// CRC32, resume after a drop) instead of one multipart request.
-const CHUNK_THRESHOLD = 1 << 30; // 1 GiB
+const CHUNK_THRESHOLD = 1 << 30;
+const TEXT_EXTS = new Set(["txt", "md", "json", "yml", "yaml", "toml", "ini", "conf", "cfg", "log", "sh", "py", "js", "ts", "go", "css", "html", "xml", "csv", "env"]);
+const IMG_EXTS = new Set(["png", "jpg", "jpeg", "gif", "webp", "svg"]);
 
 export default {
   name: "VolumeFilesDialog",
+  components: { CodeBlock },
   props: {
     visible: { type: Boolean, default: false },
     name: { type: String, default: "" },
@@ -64,13 +87,22 @@ export default {
       path: "",
       items: [],
       selected: [],
+      filter: "",
+      loading: false,
       status: "",
       busy: false,
+      preview: { visible: false, name: "", loading: false, isImage: false, url: "", text: "" },
     };
   },
   computed: {
+    crumbs() {
+      const parts = (this.path || "").split("/").filter(Boolean);
+      return parts.map((name, i) => ({ name, path: parts.slice(0, i + 1).join("/") }));
+    },
     sortedItems() {
-      return (this.items || []).slice().sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
+      const q = (this.filter || "").trim().toLowerCase();
+      const list = (this.items || []).filter((r) => !q || (r.name || "").toLowerCase().includes(q));
+      return list.slice().sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
     },
   },
   watch: {
@@ -79,6 +111,7 @@ export default {
         this.path = "";
         this.items = [];
         this.selected = [];
+        this.filter = "";
         this.status = "";
         this.load();
       }
@@ -95,6 +128,7 @@ export default {
     },
     open(path) {
       this.path = path;
+      this.filter = "";
       this.load();
     },
     goUp() {
@@ -103,10 +137,36 @@ export default {
       this.path = parts.join("/");
       this.load();
     },
+    extOf(name) {
+      const i = String(name || "").lastIndexOf(".");
+      return i >= 0 ? String(name).slice(i + 1).toLowerCase() : "";
+    },
+    isPreviewable(row) {
+      if (row.dir || (row.size || 0) > 1024 * 1024) return false;
+      const ext = this.extOf(row.name);
+      return TEXT_EXTS.has(ext) || IMG_EXTS.has(ext);
+    },
+    async previewFile(row) {
+      const ext = this.extOf(row.name);
+      const url = `/api/volumes/files/download?name=${encodeURIComponent(this.name)}&path=${encodeURIComponent(row.path)}`;
+      this.preview = { visible: true, name: row.name, loading: false, isImage: IMG_EXTS.has(ext), url, text: "" };
+      if (!this.preview.isImage) {
+        this.preview.loading = true;
+        try {
+          const res = await fetch(url, { credentials: "same-origin" });
+          this.preview.text = await res.text();
+        } catch (err) {
+          this.preview.text = err.message;
+        } finally {
+          this.preview.loading = false;
+        }
+      }
+    },
     download(path) {
       window.open(`/api/volumes/files/download?name=${encodeURIComponent(this.name)}&path=${encodeURIComponent(path)}`, "_blank");
     },
     async load() {
+      this.loading = true;
       try {
         const res = await api(`/api/volumes/files?name=${encodeURIComponent(this.name)}&path=${encodeURIComponent(this.path)}`);
         this.path = res.path || this.path;
@@ -115,6 +175,8 @@ export default {
       } catch (err) {
         this.items = [];
         this.status = err.message;
+      } finally {
+        this.loading = false;
       }
     },
     async newFolder() {
@@ -180,9 +242,6 @@ export default {
     onPicked(e) {
       this.doUpload(e.target.files);
     },
-    // Files upload sequentially, one request per file. Large files go through
-    // the chunked/resumable protocol; the overlay card is bounded so even a
-    // huge pick never allocates a row per file.
     async doUpload(fileList) {
       const files = [...(fileList || [])];
       if (files.length === 0) return;
@@ -238,8 +297,6 @@ export default {
             baseBytes += file.size || 0;
             continue;
           }
-          // Compute the file's CRC32 so the server can verify integrity.
-          // Unhashable files yield "" and are still uploaded.
           const clientCrc32 = (await hashFileCRC32(file)) || "";
           const slot = overlay.addActive({ name: file.name, size: file.size });
           const sendOne = async () => {
@@ -282,7 +339,6 @@ export default {
               });
               return;
             }
-            // Delivered only if no error and (no client hash or it matches).
             const r = (resp?.results?.[0]) || {};
             const serverCrc32 = (r.crc32 || "").toLowerCase();
             const okFile = !r.error && (!clientCrc32 || clientCrc32.toLowerCase() === serverCrc32);
@@ -335,7 +391,15 @@ export default {
 
 <style scoped>
 .files-toolbar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-.pane-path { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pane-crumbs { flex: 1; min-width: 120px; display: flex; align-items: center; gap: 2px; overflow-x: auto; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.crumb-btn { background: none; border: none; padding: 1px 4px; border-radius: 4px; color: var(--muted); cursor: pointer; font: inherit; }
+.crumb-btn:hover { background: var(--hover); color: var(--brand); }
+.crumb-sep { opacity: 0.5; }
 .file-name { padding: 0; max-width: 100%; }
-.file-name :deep(span) { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-name :deep(span) { display: inline-flex; align-items: center; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.file-row-text { display: inline-flex; align-items: center; max-width: 100%; }
+.file-icon { margin-right: 6px; color: var(--muted); flex-shrink: 0; }
+.file-icon.folder { color: var(--brand); }
+.preview-img-wrap { display: flex; justify-content: center; background: var(--surface-subtle); border-radius: var(--radius-ctrl); padding: 12px; }
+.preview-img { max-width: 100%; max-height: 60vh; object-fit: contain; }
 </style>

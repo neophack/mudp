@@ -1,66 +1,71 @@
 <template>
-  <div class="card">
-    <div class="card-head">
-      <h2>{{ tt("networks.title") }}</h2>
-      <el-button v-if="isAdmin()" type="primary" size="small" @click="dialog = true">{{ tt("networks.newNetwork") }}</el-button>
+  <div class="stack">
+    <div class="toolbar">
+      <el-input v-model="search" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 260px" />
+      <div class="spacer"></div>
+      <el-button v-if="isAdmin()" type="primary" @click="dialog = true">{{ tt("networks.newNetwork") }}</el-button>
     </div>
-    <div v-if="s.sectionErrors.networks" class="error-box">
-      ✗ {{ tt("networks.loadFailed") }}
-      <el-button size="small" style="margin-left: 12px" @click="retryLoad">{{ tt("common.retry") }}</el-button>
-    </div>
-    <p v-if="isAdmin()" class="hint" style="margin: 0 0 10px">{{ tt("networks.adminHint") }}</p>
-    <el-table
-      :data="s.networks"
-      size="small"
-      :empty-text="tt('networks.noNetworksCreate')"
-      :row-class-name="s.isMobile ? 'row-tappable' : ''"
-      @row-click="onRowClick"
-    >
-      <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 200">
-        <template #default="{ row }">
-          <div class="primary-line">
-            <span class="net-name" :title="row.name">{{ row.name }}</span>
-            <el-tag v-if="row.system" size="small" type="info">{{ tt("networks.badgeSystem") }}</el-tag>
-            <el-tag v-else-if="row.external" size="small" type="info">{{ tt("networks.badgeHost") }}</el-tag>
-            <el-tag v-else-if="row.shared" size="small" type="info">{{ tt("networks.badgeShared") }}</el-tag>
-            <el-tag v-if="row.internal" size="small" type="info">{{ tt("networks.badgeInternal") }}</el-tag>
-            <!-- "forward" says the ports of containers on this network are
-                 relayed by mudp instead of published by Docker. -->
-            <el-tag v-if="row.forward" size="small" type="success">{{ tt("networks.badgeForward") }}</el-tag>
-          </div>
-          <div v-if="s.isMobile" class="secondary-line mono" :title="row.subnet">{{ row.subnet || "—" }}</div>
-        </template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.driver')" width="100">
-        <template #default="{ row }"><span class="secondary-line" :title="row.driver">{{ row.driver }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('networks.colSubnet')" min-width="140">
-        <template #default="{ row }"><span class="secondary-line mono" :title="row.subnet">{{ row.subnet || "—" }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.containers')" width="100">
-        <template #default="{ row }">{{ row.containers || 0 }}</template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="110">
-        <template #default="{ row }"><span class="secondary-line" :title="row.owner">{{ row.owner || tt("networks.badgeSystem") }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="isAdmin() && !s.isMobile" :label="tt('networks.colGroups')" width="140">
-        <template #default="{ row }"><span class="secondary-line" :title="groupsCell(row)">{{ groupsCell(row) }}</span></template>
-      </el-table-column>
-      <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="200" fixed="right">
-        <template #default="{ row }">
-          <el-button link icon="InfoFilled" :title="tt('networks.details')" @click="detail(row)" />
-          <!-- Built-ins are never deletable, but "bridge" is still shareable:
-               restricting it to groups keeps users off the default network. -->
-          <el-button v-if="isAdmin() && (!row.system || row.name === 'bridge')" link @click="openShare(row)">{{ tt("networks.groups") }}</el-button>
-          <el-button v-if="isAdmin() && row.attachable" link :class="{ 'ok-text': row.forward }" :title="row.forward ? tt('networks.forwardTitleOn') : tt('networks.forwardTitleOff')" @click="toggleForward(row)">
-            {{ row.forward ? tt("networks.forwarding") : tt("networks.forward") }}
-          </el-button>
-          <el-button v-if="canMutate() && row.canDelete" link icon="Delete" class="danger-text" :title="tt('common.delete')" @click="remove(row)" />
-        </template>
-      </el-table-column>
-    </el-table>
 
-    <!-- Phone-width rows: tap for the bottom action sheet. -->
+    <div v-if="s.sectionErrors.networks" class="card">
+      <div class="error-box">
+        <span>✗ {{ tt("networks.loadFailed") }}</span>
+        <el-button size="small" @click="retryLoad">{{ tt("common.retry") }}</el-button>
+      </div>
+    </div>
+
+    <el-alert v-if="isAdmin()" type="info" :closable="false" show-icon :title="tt('networks.adminHint')" />
+
+    <div class="card">
+      <el-table
+        :data="filtered"
+        size="small"
+        :empty-text="tt('networks.noNetworksCreate')"
+        :row-class-name="s.isMobile ? 'row-tappable' : ''"
+        @row-click="onRowClick"
+      >
+        <el-table-column :label="tt('common.name')" :min-width="s.isMobile ? 150 : 210">
+          <template #default="{ row }">
+            <div class="primary-line">
+              <span class="net-name" :title="row.name">{{ row.name }}</span>
+              <el-tag v-if="row.system" size="small" type="info">{{ tt("networks.badgeSystem") }}</el-tag>
+              <el-tag v-else-if="row.external" size="small" type="info">{{ tt("networks.badgeHost") }}</el-tag>
+              <el-tag v-else-if="row.shared" size="small" type="info">{{ tt("networks.badgeShared") }}</el-tag>
+              <el-tag v-if="row.internal" size="small" type="info">{{ tt("networks.badgeInternal") }}</el-tag>
+              <el-tag v-if="row.forward" size="small" type="success">{{ tt("networks.badgeForward") }}</el-tag>
+            </div>
+            <div v-if="s.isMobile" class="secondary-line mono" :title="row.subnet">{{ row.subnet || "—" }}</div>
+          </template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.driver')" width="100">
+          <template #default="{ row }"><el-tag size="small" type="info">{{ row.driver }}</el-tag></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('networks.colSubnet')" min-width="150">
+          <template #default="{ row }"><span class="secondary-line mono" :title="row.subnet">{{ row.subnet || "—" }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.containers')" width="100">
+          <template #default="{ row }"><span class="tabular">{{ row.containers || 0 }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.owner')" width="110">
+          <template #default="{ row }"><span class="secondary-line" :title="row.owner">{{ row.owner || tt("networks.badgeSystem") }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="isAdmin() && !s.isMobile" :label="tt('networks.colGroups')" width="140">
+          <template #default="{ row }"><span class="secondary-line" :title="groupsCell(row)">{{ groupsCell(row) }}</span></template>
+        </el-table-column>
+        <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="220" fixed="right">
+          <template #default="{ row }">
+            <div class="net-actions">
+              <el-button size="small" @click="detail(row)">{{ tt("networks.details") }}</el-button>
+              <el-button v-if="isAdmin() && (!row.system || row.name === 'bridge')" link size="small" @click="openShare(row)">{{ tt("networks.groups") }}</el-button>
+              <el-button v-if="isAdmin() && row.attachable" link size="small" :class="{ 'ok-text': row.forward }" :title="row.forward ? tt('networks.forwardTitleOn') : tt('networks.forwardTitleOff')" @click="toggleForward(row)">
+                {{ row.forward ? tt("networks.forwarding") : tt("networks.forward") }}
+              </el-button>
+              <el-button v-if="canMutate() && row.canDelete" link icon="Delete" class="danger-text" :title="tt('common.delete')" @click="remove(row)" />
+            </div>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
     <action-sheet
       v-model:visible="sheet.visible"
       :title="sheet.row?.name || ''"
@@ -70,27 +75,35 @@
       @select="onSheetSelect"
     />
 
-    <el-dialog v-model="dialog" :title="tt('networks.newTitle')" width="460px" append-to-body>
-      <el-form label-position="top" size="small">
-        <el-form-item required>
+    <el-dialog v-model="dialog" :title="tt('networks.newTitle')" width="480px" append-to-body>
+      <el-form label-position="top">
+        <el-form-item :label="tt('common.name')" required>
           <el-input v-model="form.name" :placeholder="tt('networks.namePlaceholder')" />
         </el-form-item>
-        <el-form-item>
-          <el-select v-model="form.driver" style="width: 100%">
-            <el-option value="bridge" label="bridge" />
-            <el-option value="overlay" label="overlay" />
-            <el-option value="macvlan" label="macvlan" />
-          </el-select>
-        </el-form-item>
-        <el-form-item>
-          <el-input v-model="form.subnet" :placeholder="tt('networks.subnetPlaceholder')" />
-        </el-form-item>
+        <div class="form-row-2">
+          <el-form-item :label="tt('common.driver')">
+            <el-select v-model="form.driver" style="width: 100%">
+              <el-option value="bridge" label="bridge" />
+              <el-option value="overlay" label="overlay" />
+              <el-option value="macvlan" label="macvlan" />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="tt('networks.colSubnet')">
+            <el-input v-model="form.subnet" class="mono" :placeholder="tt('networks.subnetPlaceholder')" />
+          </el-form-item>
+        </div>
         <el-collapse>
           <el-collapse-item :title="tt('networks.advancedIpam')">
-            <el-input v-model="form.gateway" :placeholder="tt('networks.gatewayPlaceholder')" class="adv-input" />
-            <el-input v-model="form.ipRange" :placeholder="tt('networks.ipRangePlaceholder')" class="adv-input" />
-            <label class="check"><input v-model="form.ipv6" type="checkbox"> {{ tt("networks.enableIpv6") }}</label>
-            <label class="check"><input v-model="form.internal" type="checkbox"> {{ tt("networks.internal") }}</label>
+            <el-form-item :label="tt('netdetail.gateway')">
+              <el-input v-model="form.gateway" class="mono" :placeholder="tt('networks.gatewayPlaceholder')" />
+            </el-form-item>
+            <el-form-item :label="tt('netdetail.ipRange')">
+              <el-input v-model="form.ipRange" class="mono" :placeholder="tt('networks.ipRangePlaceholder')" />
+            </el-form-item>
+            <div class="check-grid">
+              <el-checkbox v-model="form.ipv6">{{ tt("networks.enableIpv6") }}</el-checkbox>
+              <el-checkbox v-model="form.internal">{{ tt("networks.internal") }}</el-checkbox>
+            </div>
           </el-collapse-item>
         </el-collapse>
       </el-form>
@@ -101,13 +114,11 @@
     </el-dialog>
 
     <el-dialog v-model="share.visible" :title="tt('networks.groupsTitle', { name: share.name })" width="420px" append-to-body>
-      <p class="hint">{{ share.system ? tt("networks.groupsHintSystem") : tt("networks.groupsHint") }}</p>
-      <div class="check-grid">
-        <label v-for="g in s.groups" :key="g.id" class="check">
-          <input v-model="share.groupIds" type="checkbox" :value="g.id" /> {{ g.name }}
-        </label>
-        <span v-if="!s.groups.length" class="hint">{{ tt("networks.noGroupsYet") }}</span>
-      </div>
+      <p class="hint" style="margin-top: 0">{{ share.system ? tt("networks.groupsHintSystem") : tt("networks.groupsHint") }}</p>
+      <el-checkbox-group v-if="s.groups.length" v-model="share.groupIds" class="check-col">
+        <el-checkbox v-for="g in s.groups" :key="g.id" :value="g.id">{{ g.name }}</el-checkbox>
+      </el-checkbox-group>
+      <span v-else class="hint">{{ tt("networks.noGroupsYet") }}</span>
       <template #footer>
         <el-button @click="share.visible = false">{{ tt("common.cancel") }}</el-button>
         <el-button type="primary" @click="submitShare">{{ tt("common.save") }}</el-button>
@@ -132,6 +143,7 @@ export default {
   data() {
     return {
       s: store,
+      search: "",
       dialog: false,
       sheet: { visible: false, row: null },
       form: { name: "", driver: "bridge", subnet: "", gateway: "", ipRange: "", ipv6: false, internal: false },
@@ -140,6 +152,11 @@ export default {
     };
   },
   computed: {
+    filtered() {
+      const q = this.search.trim().toLowerCase();
+      if (!q) return this.s.networks;
+      return (this.s.networks || []).filter((n) => String(n.name || "").toLowerCase().includes(q) || String(n.subnet || "").toLowerCase().includes(q));
+    },
     sheetSubtitle() {
       const r = this.sheet.row;
       if (!r) return "";
@@ -205,11 +222,6 @@ export default {
         ElMessage.error(errText(err));
       }
     },
-    // Switches one network between Docker publishing and mudp forwarding: on a
-    // host whose firewall is owned by something else (e.g. an OpenWrt router),
-    // Docker's publishing does not work, while the container's own address
-    // does. Applies to containers created from then on and to the ones
-    // already on the network.
     async toggleForward(n) {
       const forward = !n.forward;
       if (forward) {
@@ -226,8 +238,6 @@ export default {
           method: "POST",
           body: JSON.stringify({ name: n.fullName || n.name, forward }),
         });
-        // The Port forwarding page reads the same configuration, so drop its
-        // cache rather than let it show the state from before this click.
         store.forwards = null;
         await refreshSection("networks");
         if (res.warning) {
@@ -272,13 +282,11 @@ export default {
 </script>
 
 <style scoped>
-.card-head h2 { flex: 1; }
-/* Badges sit next to the name and may wrap below it; the name itself stays on
-   one line with an ellipsis (full text on hover via :title). */
-.primary-line { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.form-row-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+@media (max-width: 640px) { .form-row-2 { grid-template-columns: 1fr; } }
+.net-actions { display: flex; align-items: center; gap: 6px; }
+.primary-line { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .net-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-.check-grid { display: flex; flex-direction: column; gap: 8px; }
-.check { display: flex; align-items: center; gap: 6px; font-size: 13px; }
-.adv-input { margin-bottom: 8px; }
-.ok-text { color: var(--ok) !important; }
+.check-grid { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.check-col { display: flex; flex-direction: column; gap: 8px; }
 </style>

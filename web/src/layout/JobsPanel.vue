@@ -33,6 +33,7 @@
 import { store } from "@/store";
 import { tt } from "@/i18n";
 import { cancelJob, removeJob, clearCompletedJobs, KIND_LABEL } from "@/jobs";
+import { formatElapsed } from "@/utils/format";
 import VIcon from "@/components/VIcon.vue";
 
 const STATUS_KEY = {
@@ -48,6 +49,9 @@ export default {
   props: {
     visible: { type: Boolean, default: false },
   },
+  data() {
+    return { now: Date.now() };
+  },
   computed: {
     jobs() {
       return store.jobs || [];
@@ -56,11 +60,29 @@ export default {
       return this.jobs.slice().sort((a, b) => b.startedAt - a.startedAt);
     },
   },
+  watch: {
+    visible(open) {
+      this.syncTicker(open);
+    },
+  },
+  beforeUnmount() {
+    this.syncTicker(false);
+  },
   methods: {
     tt,
     cancelJob,
     removeJob,
     clearCompletedJobs,
+    syncTicker(open) {
+      if (this._tick) {
+        clearInterval(this._tick);
+        this._tick = null;
+      }
+      if (open) {
+        this.now = Date.now();
+        this._tick = setInterval(() => { this.now = Date.now(); }, 1000);
+      }
+    },
     kindLabel(kind) {
       const key = KIND_LABEL[kind];
       return key ? tt(key) : kind;
@@ -73,13 +95,7 @@ export default {
       return key ? tt(key) : status[0].toUpperCase() + status.slice(1);
     },
     elapsed(startedAt) {
-      const totalSeconds = Math.floor((Date.now() - startedAt) / 1000);
-      if (totalSeconds < 60) return `${totalSeconds}s`;
-      const minutes = Math.floor(totalSeconds / 60);
-      const seconds = totalSeconds % 60;
-      if (minutes < 60) return `${minutes}m ${seconds}s`;
-      const hours = Math.floor(minutes / 60);
-      return `${hours}h ${minutes % 60}m`;
+      return formatElapsed(startedAt, this.now);
     },
   },
 };
