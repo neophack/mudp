@@ -613,7 +613,7 @@ func (a *App) netdiskRasterFrame(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	full, _, err := cleanUserPath(root, r.URL.Query().Get("path"))
+	full, _, err := cleanUserEntryPath(root, r.URL.Query().Get("path"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -639,7 +639,7 @@ func (a *App) netdiskBackupRasterFrame(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	full, _, err := cleanUserPath(root, r.URL.Query().Get("path"))
+	full, _, err := cleanUserEntryPath(root, r.URL.Query().Get("path"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

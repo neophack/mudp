@@ -183,10 +183,10 @@ func cleanUserPath(root, rel string) (string, string, error) {
 	return resolvedFull, rel, nil
 }
 
-// cleanUserEntryPath is cleanUserPath for operations on an entry itself
-// (delete, rename): the root holds the entries but is never one of them, and
-// removing or moving it would wipe the whole tree — and break the bind mounts
-// of containers using it.
+// cleanUserEntryPath is cleanUserPath for operations addressed at one entry
+// (read, download, delete, rename): the root holds the entries but is never
+// one of them, and removing or moving it would wipe the whole tree — and
+// break the bind mounts of containers using it.
 func cleanUserEntryPath(root, rel string) (string, string, error) {
 	full, rel, err := cleanUserPath(root, rel)
 	if err != nil {
@@ -981,7 +981,7 @@ func (a *App) netdiskDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	full, _, err := cleanUserPath(root, r.URL.Query().Get("path"))
+	full, _, err := cleanUserEntryPath(root, r.URL.Query().Get("path"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
@@ -1007,7 +1007,7 @@ func (a *App) netdiskRaw(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	full, _, err := cleanUserPath(root, r.URL.Query().Get("path"))
+	full, _, err := cleanUserEntryPath(root, r.URL.Query().Get("path"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return

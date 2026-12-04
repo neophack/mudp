@@ -218,7 +218,7 @@ func (a *App) volumeFilesDownload(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	full, _, err := cleanUserPath(mount, r.URL.Query().Get("path"))
+	full, _, err := cleanUserEntryPath(mount, r.URL.Query().Get("path"))
 	if err != nil {
 		writeErr(w, http.StatusBadRequest, err.Error())
 		return
