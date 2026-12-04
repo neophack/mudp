@@ -82,37 +82,45 @@ test.describe("docker deep coverage", () => {
 
     // The wizard starts the container, but under a loaded Docker Desktop the
     // start can lag the row's appearance; if so, start it explicitly instead
-    // of timing out on the stats button that only running rows show.
-    if (await row.locator('.row-action-btn[title="启动"]').count()) {
-      await row.locator('.row-action-btn[title="启动"]').click();
-      await expect(row.locator('.row-action-btn[title="停止"]')).toBeVisible({ timeout: 30000 });
+    // of timing out on the actions that only running rows show.
+    if (await row.locator("button", { hasText: "启动" }).count()) {
+      await row.locator("button", { hasText: "启动" }).click();
+      await expect(row.locator("button", { hasText: "停止" })).toBeVisible({ timeout: 30000 });
     }
 
+    // Secondary actions (logs, details, stats, delete) live in the row's
+    // "more" dropdown since the redesign; only start/stop and console/logs
+    // stay as primary buttons.
+    const overflow = async (label) => {
+      await row.locator(".more-btn").click();
+      await page.locator(".el-dropdown-menu:visible .el-dropdown-menu__item", { hasText: label }).first().click();
+    };
+
     // logs dialog carries output from the sleep command's container
-    await row.locator('.row-action-btn[title="日志"]').click();
+    await overflow("日志");
     const logs = page.locator(".el-dialog:visible").first();
     await expect(logs).toContainText(name);
     await closeModals(page);
 
     // details dialog shows inspection data
-    await row.locator('.row-action-btn[title="详情"]').click();
+    await overflow("详情");
     const details = page.locator(".el-dialog:visible").first();
     await expect(details).toContainText(name);
     await closeModals(page);
 
     // stats dialog (running container)
-    await row.locator('.row-action-btn[title="统计"]').click();
+    await overflow("统计");
     await closeModals(page);
 
     // stop flips the row action to 启动: re-locate per state, a stale
     // 停止 locator would spin on the detached button until test timeout
-    await row.locator('.row-action-btn[title="停止"]').click();
-    await expect(row.locator('.row-action-btn[title="启动"]')).toBeVisible({ timeout: 20000 });
-    await row.locator('.row-action-btn[title="启动"]').click();
-    await expect(row.locator('.row-action-btn[title="停止"]')).toBeVisible({ timeout: 20000 });
+    await row.locator("button", { hasText: "停止" }).click();
+    await expect(row.locator("button", { hasText: "启动" })).toBeVisible({ timeout: 20000 });
+    await row.locator("button", { hasText: "启动" }).click();
+    await expect(row.locator("button", { hasText: "停止" })).toBeVisible({ timeout: 20000 });
 
     // delete with its confirm
-    await row.locator('.row-action-btn[title="删除"]').click();
+    await overflow("删除");
     const box = page.locator(".el-message-box:visible");
     if (await box.count()) await box.locator("button").last().click();
     await expect(page.locator(".el-table__row", { hasText: name })).toHaveCount(0, { timeout: 20000 });
@@ -129,8 +137,7 @@ test.describe("docker deep coverage", () => {
     await expect(row).toBeVisible({ timeout: 15000 });
 
     // browse dialog opens the volume's file area
-    await row.locator('button, .row-action-btn').filter({ hasText: "" }).first();
-    await row.locator('button[title="浏览文件"]').click();
+    await row.locator("button", { hasText: "浏览文件" }).click();
     await closeModals(page);
 
     await row.locator('button[title="删除"]').last().click();
@@ -149,7 +156,7 @@ test.describe("docker deep coverage", () => {
     const row = page.locator(".el-table__row", { hasText: net }).first();
     await expect(row).toBeVisible({ timeout: 15000 });
 
-    await row.locator('button[title="详情"]').click();
+    await row.locator("button", { hasText: "详情" }).click();
     await closeModals(page);
 
     await row.locator('button[title="删除"]').last().click();
@@ -164,8 +171,9 @@ test.describe("docker deep coverage", () => {
     await page.locator("button", { hasText: "新建堆栈" }).first().click();
     const dlg = page.locator(".el-dialog:visible").first();
     await dlg.locator("input").first().fill(stack);
-    // compose that only uses the locally seeded image: no registry pull needed
-    await dlg.locator("textarea").last().fill(
+    // compose that only uses the locally seeded image: no registry pull needed.
+    // The editor dialog has compose/env tabs; the compose textarea is first.
+    await dlg.locator("textarea").first().fill(
       `services:\n  worker:\n    image: ${info.imageName}\n    command: sleep 60\n`,
     );
     await dlg.locator("button", { hasText: "保存" }).last().click();
@@ -177,7 +185,7 @@ test.describe("docker deep coverage", () => {
     await closeModals(page);
 
     // deploy streams logs in the run dialog and closes itself on success
-    await row.locator('button[title="部署 / 启动"]').click();
+    await row.locator("button", { hasText: "部署" }).click();
     await page.waitForTimeout(8000);
     await closeModals(page);
 
