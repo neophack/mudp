@@ -278,7 +278,7 @@
           </el-form>
         </el-tab-pane>
 
-        <el-tab-pane :label="tt('containers.colImage') + ' / ' + tt('nav.forwards')" name="ports">
+        <el-tab-pane :label="tt('details.colPorts') + ' & ' + tt('nav.forwards')" name="ports">
           <el-form label-position="top">
             <el-form-item :label="tt('images.portsLabel')">
               <el-input v-model="presetForm.ports" type="textarea" :rows="2" class="mono" spellcheck="false" />
@@ -473,6 +473,12 @@ export default {
       progressKind: "",
       progressRetryFn: null,
     };
+  },
+  mounted() {
+    if (this.$route.query.pull === "1" && isAdmin()) {
+      this.openPull();
+      this.$router.replace({ name: "images" });
+    }
   },
   computed: {
     filtered() {

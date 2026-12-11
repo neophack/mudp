@@ -1,6 +1,6 @@
 <template>
   <el-dialog :model-value="visible" :title="tt('jobs.title')" width="560px" append-to-body @update:model-value="$emit('update:visible', $event)">
-    <div v-if="!jobs.length" class="empty-state">{{ tt("jobs.noJobs") }}</div>
+    <empty-state v-if="!jobs.length" icon="jobs" :title="tt('jobs.noJobs')" />
     <div v-else class="job-list">
       <div v-for="job in sortedJobs" :key="job.id" class="job-item" :class="job.active ? 'job-active' : 'job-inactive'">
         <div class="job-icon"><v-icon :name="job.kind" /></div>
@@ -11,10 +11,10 @@
           </div>
           <div class="job-meta">
             <span class="job-kind">{{ kindLabel(job.kind) }}</span>
-            <span class="job-time">{{ elapsed(job.startedAt) }}</span>
+            <span class="job-time tabular">{{ elapsed(job.startedAt) }}</span>
           </div>
           <div class="job-message hint" :title="job.message">{{ job.message || "—" }}</div>
-          <el-progress v-if="job.active && typeof job.progress === 'number' && job.total > 0" :percentage="Math.min(100, job.progress)" :stroke-width="4" :show-text="false" />
+          <el-progress v-if="job.active && typeof job.progress === 'number' && job.total > 0" :percentage="Math.min(100, job.progress)" :stroke-width="4" :show-text="false" style="margin-top: 6px" />
         </div>
         <div class="job-actions">
           <el-button v-if="!job.active" link class="danger-text" icon="Delete" :title="tt('jobs.removeTitle')" @click="removeJob(job.id)" />
@@ -35,6 +35,7 @@ import { tt } from "@/i18n";
 import { cancelJob, removeJob, clearCompletedJobs, KIND_LABEL } from "@/jobs";
 import { formatElapsed } from "@/utils/format";
 import VIcon from "@/components/VIcon.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 
 const STATUS_KEY = {
   running: "jobs.msgRunning",
@@ -45,7 +46,7 @@ const STATUS_KEY = {
 
 export default {
   name: "JobsPanel",
-  components: { VIcon },
+  components: { VIcon, EmptyState },
   props: {
     visible: { type: Boolean, default: false },
   },

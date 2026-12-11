@@ -2,13 +2,13 @@
   <div class="stack">
     <div
       class="card netdisk-card"
-      :class="{ 'drag-over': dragging }"
+      :class="{ 'drag-over': dragging && mode === 'netdisk' && canMutate() }"
       @dragenter.prevent="onDragEnter"
       @dragover.prevent
       @dragleave.prevent="onDragLeave"
       @drop.prevent="onDrop"
     >
-      <div v-if="dragging" class="drop-curtain" aria-hidden="true">
+      <div v-if="dragging && mode === 'netdisk' && canMutate()" class="drop-curtain" aria-hidden="true">
         <div class="drop-curtain-box">
           <el-icon :size="28"><Upload /></el-icon>
           <span>{{ tt("netdisk.upload") }}</span>
@@ -27,7 +27,6 @@
         </div>
 
         <div class="netdisk-actions">
-          <el-button size="small" :disabled="!path" @click="goUp">{{ tt("netdisk.up") }}</el-button>
           <el-button v-if="canMkdir" size="small" @click="mkdir">
             <el-icon style="margin-right: 4px"><FolderAdd /></el-icon>{{ tt("netdisk.newFolder") }}
           </el-button>
@@ -69,11 +68,12 @@
         <div v-if="mode === 'backup' && backupWarning" class="netdisk-hint warn">{{ backupWarning }}</div>
         <div v-if="mode === 'shareddisk'" class="netdisk-hint">{{ tt("netdisk.sharedDiskHint") }}</div>
 
-        <!-- Row 2: Pathbar + Quota + Sort -->
+        <!-- Row 2: Navigation + Breadcrumbs + Quota -->
         <div class="netdisk-pathbar">
           <div class="netdisk-nav">
             <el-button size="small" :disabled="!canBack" :title="tt('netdisk.navBack')" :aria-label="tt('netdisk.navBack')" @click="goBack"><v-icon name="nav-back" :size="15" /></el-button>
             <el-button size="small" :disabled="!canForward" :title="tt('netdisk.navForward')" :aria-label="tt('netdisk.navForward')" @click="goForward"><v-icon name="nav-forward" :size="15" /></el-button>
+            <el-button size="small" :disabled="!path" :title="tt('netdisk.up')" @click="goUp">{{ tt("netdisk.up") }}</el-button>
           </div>
           <div class="netdisk-crumbs">
             <el-button link size="small" @click="navigate('')">{{ tt("netdisk.allFiles") }}</el-button>
@@ -86,7 +86,7 @@
           <div class="netdisk-used tabular">
             <template v-if="quota && quota.totalBytes > 0">
               <span>{{ fmtBytes(quota.usedBytes || 0) }} / {{ fmtBytes(quota.totalBytes) }}</span>
-              <span class="quota-bar"><span :style="{ width: quotaPct + '%' }"></span></span>
+              <span class="quota-bar"><span :class="{ 'is-danger': quotaPct >= 95, 'is-warn': quotaPct >= 80 && quotaPct < 95 }" :style="{ width: quotaPct + '%' }"></span></span>
               <span>{{ quotaPct }}%</span>
             </template>
             <template v-else-if="quota && quota.diskFreeBytes != null">
@@ -97,9 +97,22 @@
             </template>
             <span v-if="quota?.usedEstimating" class="hint" style="margin-left: 4px">{{ tt("netdisk.estimating") }}</span>
           </div>
+        </div>
 
+        <!-- Row 3: Type filters + Search + Sort -->
+        <div class="netdisk-filter-row">
+          <div class="filter-pills">
+            <button
+              v-for="f in typeFilters"
+              :key="f.key"
+              type="button"
+              class="filter-pill"
+              :class="{ active: typeFilter === f.key }"
+              @click="typeFilter = f.key; page = 1"
+            >{{ f.label }}</button>
+          </div>
           <div class="netdisk-sort">
-            <el-input v-model="searchQuery" size="small" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 150px" @input="page = 1" />
+            <el-input v-model="searchQuery" size="small" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 170px" @input="page = 1" />
             <el-radio-group v-model="sortKey" size="small" @change="onSortChange">
               <el-radio-button value="name">{{ tt("netdisk.sortName") }}</el-radio-button>
               <el-radio-button value="time">{{ tt("netdisk.sortTime") }}</el-radio-button>
@@ -108,17 +121,6 @@
               <v-icon :name="sortDir === 'asc' ? 'sort-asc' : 'sort-desc'" :size="15" />
             </el-button>
           </div>
-        </div>
-
-        <div class="filter-pills" style="margin-bottom: 10px">
-          <button
-            v-for="f in typeFilters"
-            :key="f.key"
-            type="button"
-            class="filter-pill"
-            :class="{ active: typeFilter === f.key }"
-            @click="typeFilter = f.key; page = 1"
-          >{{ f.label }}</button>
         </div>
 
         <el-alert v-if="truncated" type="warning" :closable="false" style="margin-bottom: 10px" :title="tt('netdisk.truncatedHint', { n: items.length })" />
@@ -1027,15 +1029,18 @@ export default {
 .netdisk-hint { background: var(--surface-subtle); border: 1px dashed var(--line); color: var(--muted); font-size: 12.5px; border-radius: var(--radius-ctrl); padding: 8px 12px; margin-bottom: 10px; }
 .netdisk-hint.warn { background: var(--warn-bg); border-color: var(--warn-line); color: var(--warn-strong); }
 .netdisk-pathbar { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; flex-wrap: wrap; padding: 8px 10px; background: var(--surface-subtle); border-radius: var(--radius-ctrl); border: 1px solid var(--line); }
-.netdisk-nav { display: flex; gap: 4px; }
+.netdisk-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.netdisk-nav { display: flex; gap: 4px; align-items: center; }
 .netdisk-nav .el-button { padding: 5px 8px; margin-left: 0; }
-.netdisk-sort { display: flex; align-items: center; gap: 4px; }
-.netdisk-sort .el-button { padding: 5px 8px; }
+.netdisk-sort { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.netdisk-sort .el-button { padding: 5px 8px; margin-left: 0; }
 .netdisk-crumbs { display: flex; align-items: center; flex-wrap: wrap; font-size: 13px; flex: 1; min-width: 140px; }
 .crumb-sep { color: var(--muted); margin: 0 2px; }
 .netdisk-used { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
 .quota-bar { display: inline-block; width: 96px; height: 6px; background: var(--line); border-radius: 999px; overflow: hidden; }
-.quota-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; }
+.quota-bar span { display: block; height: 100%; background: var(--brand); border-radius: 999px; transition: width var(--dur-2) var(--ease-out); }
+.quota-bar span.is-warn { background: var(--warn); }
+.quota-bar span.is-danger { background: var(--danger); }
 .netdisk-file { display: flex; align-items: center; gap: 10px; }
 .netdisk-icon { width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .netdisk-file-text { min-width: 0; }

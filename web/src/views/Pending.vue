@@ -9,8 +9,8 @@
         {{ tt("pending.hint") }}
       </p>
       <div class="pending-actions">
-        <el-button type="primary" plain @click="recheck">{{ tt("action.refresh") }}</el-button>
-        <el-button class="ghost-btn" @click="logout">{{ tt("user.logout") }}</el-button>
+        <el-button type="primary" @click="recheck">{{ tt("action.refresh") }}</el-button>
+        <el-button @click="logout">{{ tt("user.logout") }}</el-button>
       </div>
     </div>
   </section>

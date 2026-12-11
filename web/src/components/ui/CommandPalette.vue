@@ -24,7 +24,7 @@
         />
         <kbd class="cmd-kbd">ESC</kbd>
       </div>
-      <div class="cmd-list" role="listbox">
+      <div ref="list" class="cmd-list" role="listbox">
         <div v-if="!flatResults.length" class="cmd-empty">
           {{ isZh ? "没有匹配的结果" : "No matching commands" }}
         </div>
@@ -180,6 +180,9 @@ export default {
       const len = this.flatResults.length;
       if (!len) return;
       this.activeIndex = (this.activeIndex + delta + len) % len;
+      this.$nextTick(() => {
+        this.$refs.list?.querySelector(".cmd-item.active")?.scrollIntoView({ block: "nearest" });
+      });
     },
     runSelected() {
       const item = this.flatResults[this.activeIndex];

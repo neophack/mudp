@@ -24,7 +24,7 @@
         </el-table-column>
         <el-table-column :label="tt('audit.colAction')" :width="s.isMobile ? 130 : 190">
           <template #default="{ row }">
-            <el-tag size="small" :title="row.action">{{ row.action }}</el-tag>
+            <el-tag size="small" :type="actionTagType(row.action)" :title="row.action">{{ row.action }}</el-tag>
           </template>
         </el-table-column>
         <el-table-column :label="tt('audit.colTarget')">
@@ -38,7 +38,7 @@
         <el-descriptions-item :label="tt('audit.colTime')">{{ fmtTime(detail.row.createdAt) }}</el-descriptions-item>
         <el-descriptions-item :label="tt('audit.colActor')">{{ displayNameForUsername(detail.row.actor) }} ({{ detail.row.actor }})</el-descriptions-item>
         <el-descriptions-item :label="tt('audit.colAction')">
-          <el-tag size="small">{{ detail.row.action }}</el-tag>
+          <el-tag size="small" :type="actionTagType(detail.row.action)">{{ detail.row.action }}</el-tag>
         </el-descriptions-item>
         <el-descriptions-item :label="tt('audit.colTarget')">
           <div style="display: flex; align-items: center; gap: 8px; justify-content: space-between">
@@ -70,6 +70,13 @@ export default {
   methods: {
     tt,
     displayNameForUsername,
+    actionTagType(action) {
+      const a = String(action || "").toLowerCase();
+      if (/(delete|remove|deactivate|clear|prune|revoke|unmount)/.test(a)) return "danger";
+      if (/(create|approve|start|register|mount|pull|build|import|deploy)/.test(a)) return "success";
+      if (/(update|edit|stop|restart|rotate|pause|down|reset)/.test(a)) return "warning";
+      return "info";
+    },
     openDetail(row) {
       this.detail = { visible: true, row };
     },

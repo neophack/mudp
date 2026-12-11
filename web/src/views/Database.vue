@@ -1,7 +1,7 @@
 <template>
   <div class="stack">
     <div v-if="error" class="card"><div class="error-box">✗ {{ error }}</div></div>
-    <div v-if="!data && !error" class="card"><div class="empty-state">{{ tt("common.loadingDots") }}</div></div>
+    <div v-if="!data && !error" class="card"><el-skeleton :rows="5" animated /></div>
     <template v-if="data">
       <div class="tile-row">
         <stat-card icon="database" tint="blue" :label="tt('database.dbFile')" :value="fmtBytes(report.fileBytes)" />

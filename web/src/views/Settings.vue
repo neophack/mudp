@@ -675,7 +675,7 @@ export default {
 .row-title { font-size: 13.5px; font-weight: 600; }
 .row-desc { font-size: 12px; color: var(--muted); margin-top: 2px; line-height: 1.45; }
 .row-select { width: 165px; flex-shrink: 0; }
-.row-input { flex-basis: 100%; display: flex; gap: 8px; margin-top: 10px; }
+.row-input { flex-basis: 100%; display: flex; gap: 8px; margin-top: 10px; padding-left: 46px; }
 .row-input .el-input { flex: 1; }
 
 .form-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 14px; flex-wrap: wrap; }
@@ -768,6 +768,7 @@ export default {
   .pack-grid { grid-template-columns: minmax(0, 1fr); }
   .form-grid { grid-template-columns: minmax(0, 1fr); }
   .row { padding: 12px; }
+  .row-input { padding-left: 0; }
   .row:has(.row-select) { flex-wrap: wrap; }
   .row-select { width: auto; flex-basis: 100%; }
 }

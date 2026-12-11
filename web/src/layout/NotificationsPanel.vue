@@ -1,6 +1,6 @@
 <template>
   <el-dialog :model-value="visible" :title="tt('notif.title')" width="520px" append-to-body @update:model-value="$emit('update:visible', $event)">
-    <div v-if="!items.length" class="empty-state">{{ tt("notif.noNotifications") }}</div>
+    <empty-state v-if="!items.length" icon="bell" :title="tt('notif.noNotifications')" />
     <div v-else class="notification-list">
       <div
         v-for="n in items"
@@ -33,10 +33,11 @@ import { api } from "@/api";
 import { store, fetchNotifications, displayNameForUsername } from "@/store";
 import { tt, errText } from "@/i18n";
 import VIcon from "@/components/VIcon.vue";
+import EmptyState from "@/components/ui/EmptyState.vue";
 
 export default {
   name: "NotificationsPanel",
-  components: { VIcon },
+  components: { VIcon, EmptyState },
   props: {
     visible: { type: Boolean, default: false },
   },
@@ -62,8 +63,8 @@ export default {
     },
     detail(n) {
       const data = n.data || {};
-      if (n.type === "pending_user" && data.username) return `User: ${displayNameForUsername(data.username)}`;
-      if (n.type === "user_approved" && data.group) return `Group: ${data.group}`;
+      if (n.type === "pending_user" && data.username) return `${tt("common.user")}: ${displayNameForUsername(data.username)}`;
+      if (n.type === "user_approved" && data.group) return `${tt("users.colGroup")}: ${data.group}`;
       return "";
     },
     removeOne(id) {

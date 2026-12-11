@@ -7,7 +7,7 @@
       </div>
       <div class="help-hero-meta">
         <el-tag v-if="admin" size="small" type="info" class="mono">v{{ version }}</el-tag>
-        <span class="shortcut-badge"><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd></span>
+        <button type="button" class="shortcut-badge" @click="openCmd"><kbd>⌘</kbd> / <kbd>Ctrl</kbd> + <kbd>K</kbd></button>
       </div>
     </div>
 
@@ -85,6 +85,9 @@ export default {
   },
   methods: {
     tt,
+    openCmd() {
+      window.dispatchEvent(new CustomEvent("mudp:open-cmd"));
+    },
   },
 };
 </script>
@@ -106,7 +109,15 @@ export default {
   background: var(--surface-subtle);
   border: 1px solid var(--line);
   border-radius: var(--radius-ctrl);
-  padding: 4px 10px;
+  padding: 5px 10px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color var(--dur-1) var(--ease-out), color var(--dur-1) var(--ease-out), background-color var(--dur-1) var(--ease-out);
+}
+.shortcut-badge:hover {
+  border-color: var(--brand-tint-line);
+  color: var(--ink);
+  background: var(--card);
 }
 .shortcut-badge kbd {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;

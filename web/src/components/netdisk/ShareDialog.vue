@@ -50,7 +50,6 @@
         <el-button type="primary" :loading="creating" @click="submit">{{ creating ? tt("netdisk.creating2") : tt("netdisk.createLink") }}</el-button>
       </template>
       <template v-else>
-        <el-button @click="close">{{ tt("common.close") }}</el-button>
         <el-button type="primary" @click="close">{{ tt("common.done") }}</el-button>
       </template>
     </template>

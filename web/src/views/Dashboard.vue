@@ -12,8 +12,8 @@
     </section>
 
     <section v-if="admin" class="quick-actions-bar">
-      <el-button size="small" type="primary" icon="Plus" @click="$router.push({ name: 'containers' })">{{ tt("action.newContainer").replace(/^\+\s*/, "") }}</el-button>
-      <el-button size="small" icon="Download" @click="$router.push({ name: 'images' })">{{ tt("images.pull") }}</el-button>
+      <el-button size="small" type="primary" icon="Plus" @click="$router.push({ name: 'containers', query: { new: '1' } })">{{ tt("action.newContainer").replace(/^\+\s*/, "") }}</el-button>
+      <el-button size="small" icon="Download" @click="$router.push({ name: 'images', query: { pull: '1' } })">{{ tt("images.pull") }}</el-button>
       <el-button size="small" icon="Avatar" @click="$router.push({ name: 'users' })">{{ tt("nav.usersGroups") }}</el-button>
       <el-button size="small" icon="Warning" @click="$router.push({ name: 'errors' })">{{ tt("nav.errors") }}</el-button>
       <el-button size="small" icon="Monitor" @click="$router.push({ name: 'hardware' })">{{ tt("nav.hardware") }}</el-button>
@@ -69,11 +69,11 @@
           </el-tag>
           <span class="hint">{{ tt("dash.latestVersion") }}: <span class="mono" :class="{ hint: !update || update.error }">{{ latestText }}</span></span>
         </div>
-        <div v-if="update && update.downloads" class="dl-links">
-          <a :href="update.downloads.windows || '#'" download>mudp-windows-amd64</a> ·
-          <a :href="update.downloads.linux || '#'" download>mudp-linux-amd64</a> ·
-          <a :href="update.downloads['windows-arm64'] || '#'" download>mudp-windows-arm64</a> ·
-          <a :href="update.downloads['linux-arm64'] || '#'" download>mudp-linux-arm64</a>
+        <div v-if="downloadLinks.length" class="dl-links">
+          <template v-for="(dl, idx) in downloadLinks" :key="dl.label">
+            <span v-if="idx"> · </span>
+            <a :href="dl.url" download>{{ dl.label }}</a>
+          </template>
         </div>
       </div>
       <div class="ver-actions">
@@ -133,7 +133,7 @@
         <div class="card-head"><h2>{{ tt("dash.myWorkspace") }}</h2></div>
         <div class="card-body">
           <div class="kv"><span>{{ tt("nav.containers") }}</span><strong class="tabular">{{ used }}{{ mine.cap ? ` / ${mine.cap}` : "" }}</strong></div>
-          <div class="bar"><div class="bar-fill" :style="{ transform: 'scaleX(' + quotaPct / 100 + ')' }"></div></div>
+          <div v-if="mine.cap > 0" class="bar"><div class="bar-fill" :class="quotaBarTone" :style="{ transform: 'scaleX(' + quotaPct / 100 + ')' }"></div></div>
           <div class="kv-row">
             <div class="kv-well"><span>{{ tt("containers.filterRunning") }}</span><strong class="tabular">{{ mine.running ?? 0 }}</strong></div>
             <div class="kv-well"><span>{{ tt("hardware.memory") }}</span><strong class="tabular">{{ fmtMB(mine.memoryMb) }}</strong></div>
@@ -194,7 +194,7 @@
             <template #default="{ row }">{{ fmtMB(row.diskMb) }}</template>
           </el-table-column>
           <el-table-column :label="tt('common.gpu')">
-            <template #default="{ row }"><span class="secondary-line">{{ row.gpu || "none" }}</span></template>
+            <template #default="{ row }"><span class="secondary-line">{{ row.gpu && row.gpu !== 'none' ? row.gpu : "—" }}</span></template>
           </el-table-column>
         </el-table>
       </section>
@@ -244,7 +244,7 @@
       <el-button size="small" @click="retryDashboard">{{ tt("common.retry") }}</el-button>
     </div>
   </div>
-  <div v-else class="card"><p class="hint">{{ tt("common.loadingDots") }}</p></div>
+  <div v-else class="card"><el-skeleton :rows="5" animated /></div>
 </template>
 
 <script>
@@ -260,12 +260,13 @@ import StatCard from "@/components/ui/StatCard.vue";
 
 function donutOptionFor(c, dark) {
   const muted = dark ? "#6b7280" : "#9ca3af";
+  const borderColor = dark ? "#161922" : "#ffffff";
   const data = [
-    { name: "running", value: c.running || 0, itemStyle: { color: "#10b981" } },
-    { name: "paused", value: c.paused || 0, itemStyle: { color: "#f59e0b" } },
-    { name: "stopped", value: c.stopped || 0, itemStyle: { color: muted } },
+    { name: tt("containers.filterRunning"), value: c.running || 0, itemStyle: { color: "#10b981" } },
+    { name: tt("containers.filterPaused"), value: c.paused || 0, itemStyle: { color: "#f59e0b" } },
+    { name: tt("containers.filterStopped"), value: c.stopped || 0, itemStyle: { color: muted } },
   ];
-  if ((c.unhealthy || 0) > 0) data.push({ name: "unhealthy", value: c.unhealthy, itemStyle: { color: "#ef4444" } });
+  if ((c.unhealthy || 0) > 0) data.push({ name: tt("containers.filterUnhealthy"), value: c.unhealthy, itemStyle: { color: "#ef4444" } });
   const total = data.reduce((sum, d) => sum + d.value, 0);
   if (total === 0) {
     return {
@@ -280,10 +281,11 @@ function donutOptionFor(c, dark) {
     };
   }
   return {
-    tooltip: { trigger: "item" },
+    tooltip: { trigger: "item", formatter: "{b}: <b>{c}</b> ({d}%)" },
     series: [{
       type: "pie",
       radius: ["66%", "90%"],
+      itemStyle: { borderRadius: 4, borderColor, borderWidth: 2 },
       avoidLabelOverlap: true,
       label: { show: false },
       data,
@@ -327,7 +329,25 @@ export default {
       const cap = this.mine.cap || 0;
       return cap > 0 ? Math.min(100, Math.round((this.used / cap) * 100)) : 0;
     },
-    donutOption() { return donutOptionFor(this.sys.containers || {}, store.isDark); },
+    quotaBarTone() {
+      if (this.quotaPct >= 95) return "is-danger";
+      if (this.quotaPct >= 80) return "is-warn";
+      return "";
+    },
+    downloadLinks() {
+      const dl = this.update?.downloads;
+      if (!dl) return [];
+      return [
+        ["windows", "mudp-windows-amd64"],
+        ["linux", "mudp-linux-amd64"],
+        ["windows-arm64", "mudp-windows-arm64"],
+        ["linux-arm64", "mudp-linux-arm64"],
+      ].filter(([k]) => dl[k]).map(([k, label]) => ({ label, url: dl[k] }));
+    },
+    donutOption() {
+      void store.lang;
+      return donutOptionFor(this.sys.containers || {}, store.isDark);
+    },
     topUsers() {
       return [...(this.d?.usage || [])]
         .sort((a, b) => (b.containers || 0) - (a.containers || 0))
@@ -491,6 +511,8 @@ dl.detail dd { margin: 0; word-break: break-word; }
 .kv span:first-child { color: var(--muted); }
 .bar { height: 7px; background: var(--surface-subtle); border-radius: 999px; overflow: hidden; margin: 8px 0 12px; }
 .bar-fill { height: 100%; background: var(--brand); transform-origin: 0 50%; transition: transform 0.2s var(--ease-out); border-radius: 999px; }
+.bar-fill.is-warn { background: var(--warn); }
+.bar-fill.is-danger { background: var(--danger); }
 .kv-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .kv-well { background: var(--surface-subtle); border-radius: var(--radius-ctrl); padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
 .kv-well span { font-size: 11.5px; color: var(--muted); }

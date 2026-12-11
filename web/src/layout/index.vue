@@ -71,8 +71,8 @@
               <v-icon name="bell" :size="17" />
             </el-button>
           </el-badge>
-          <el-button class="ghost-btn" size="small" @click="refresh">
-            <el-icon style="margin-right: 4px"><Refresh /></el-icon>{{ tt("action.refresh") }}
+          <el-button class="ghost-btn" size="small" :loading="refreshing" @click="refresh">
+            <el-icon v-if="!refreshing" style="margin-right: 4px"><Refresh /></el-icon>{{ tt("action.refresh") }}
           </el-button>
         </div>
       </header>
@@ -171,6 +171,7 @@ export default {
       cmdVisible: false,
       jobsVisible: false,
       bellVisible: false,
+      refreshing: false,
     };
   },
   computed: {
@@ -238,10 +239,13 @@ export default {
         this.cmdVisible = !this.cmdVisible;
       }
     };
+    this._onOpenCmd = () => { this.cmdVisible = true; };
     window.addEventListener("keydown", this._onKeyDown);
+    window.addEventListener("mudp:open-cmd", this._onOpenCmd);
   },
   beforeUnmount() {
     window.removeEventListener("keydown", this._onKeyDown);
+    window.removeEventListener("mudp:open-cmd", this._onOpenCmd);
   },
   methods: {
     tt,
@@ -271,11 +275,15 @@ export default {
       this.$router.push("/login");
     },
     async refresh() {
+      if (this.refreshing) return;
+      this.refreshing = true;
       try {
         await Promise.all([refreshAll(), forceRouteRefresh()]);
         ElMessage.success(tt("toast.refreshed"));
       } catch (err) {
         ElMessage.error(errText(err));
+      } finally {
+        this.refreshing = false;
       }
     },
   },

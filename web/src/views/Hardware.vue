@@ -7,6 +7,7 @@
         :label="tt('hardware.cpu')"
         :value="`${(host.cpuPct ?? 0).toFixed(1)}%`"
         :progress="clamp(host.cpuPct)"
+        :progress-status="pctStatus(host.cpuPct)"
         :sub="tt('hardware.cores', { n: sys.cpus ?? '?' })"
       />
       <stat-card
@@ -15,6 +16,7 @@
         :label="tt('hardware.memory')"
         :value="`${(host.memPct ?? 0).toFixed(1)}%`"
         :progress="clamp(host.memPct)"
+        :progress-status="pctStatus(host.memPct)"
         :sub="`${fmtMB(host.memUsedMb)} / ${fmtMB(host.memTotalMb)}`"
       />
       <stat-card
@@ -118,7 +120,7 @@
     <p class="hint" style="margin: 0">{{ tt("hardware.updated", { time: updatedTime, sec: POLL_MS / 1000 }) }}</p>
   </div>
   <div v-else-if="error" class="card"><div class="error-box">✗ {{ error }}</div></div>
-  <div v-else class="card"><p class="hint">{{ tt("hardware.loadingSnapshot") }}</p></div>
+  <div v-else class="card"><el-skeleton :rows="5" animated /></div>
 </template>
 
 <script>
@@ -222,11 +224,17 @@ export default {
     clamp(pct) { return Math.max(0, Math.min(100, Number(pct) || 0)); },
     last(arr) { return arr.length ? arr[arr.length - 1] : 0; },
     fmtMB,
+    pctStatus(pct) {
+      const v = Number(pct) || 0;
+      if (v >= 90) return "exception";
+      if (v >= 75) return "warning";
+      return undefined;
+    },
     tempTag(tempC) {
       const t = Number(tempC) || 0;
-      if (t >= 85) return "warning";
-      if (t >= 70) return "success";
-      return "info";
+      if (t >= 85) return "danger";
+      if (t >= 70) return "warning";
+      return "success";
     },
     trendColor(tempC) {
       const t = Number(tempC) || 0;

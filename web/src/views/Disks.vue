@@ -24,7 +24,11 @@
             </el-table-column>
             <el-table-column :label="tt('disks.colUsed')" min-width="160">
               <template #default="{ row }">
-                <el-progress :percentage="diskUsedPct(row.usedPct)" :stroke-width="7" />
+                <el-progress
+                  :percentage="diskUsedPct(row.usedPct)"
+                  :status="diskUsedPct(row.usedPct) >= 90 ? 'exception' : diskUsedPct(row.usedPct) >= 80 ? 'warning' : undefined"
+                  :stroke-width="7"
+                />
               </template>
             </el-table-column>
             <el-table-column :label="tt('common.actions')" width="110" fixed="right">
@@ -71,7 +75,7 @@
         </el-tab-pane>
 
         <el-tab-pane :label="tt('disks.netdiskBackupSchedule')" name="schedule">
-          <div style="max-width: 560px">
+          <div class="sub-panel" style="max-width: 560px">
             <p class="hint" style="margin-top: 0">{{ tt("disks.scheduleHint") }}</p>
             <el-form label-position="top">
               <el-form-item>

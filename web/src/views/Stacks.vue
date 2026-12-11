@@ -410,6 +410,7 @@ export default {
 
 <style scoped>
 .editor-top-row { display: flex; gap: 12px; align-items: flex-start; }
+@media (max-width: 640px) { .editor-top-row { flex-direction: column; } .editor-top-row .el-form-item { width: 100% !important; } }
 .stack-actions { display: flex; align-items: center; gap: 6px; }
 .tag-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; margin-right: 4px; }
 </style>

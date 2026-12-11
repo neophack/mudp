@@ -1,6 +1,7 @@
 <template>
   <el-dialog
     :model-value="visible"
+    :fullscreen="fullscreen"
     class="terminal-dialog"
     width="920px"
     top="4vh"
@@ -298,10 +299,7 @@ export default {
   height: 55vh;
 }
 .term-box.fullscreen {
-  position: fixed;
-  inset: 12px;
-  z-index: 3000;
-  height: auto;
+  height: calc(100dvh - 150px);
 }
 .term-statusbar {
   display: flex;

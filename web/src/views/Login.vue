@@ -18,7 +18,7 @@
       <form class="auth-card" @submit.prevent="submit">
         <div class="auth-head">
           <h1>{{ tt("login.title") }}</h1>
-          <p class="auth-sub">{{ s.siteName || "MUDP" }} Console</p>
+          <p class="auth-sub">{{ s.siteName || "MUDP" }}</p>
         </div>
 
         <div class="field-group">
@@ -42,7 +42,6 @@
             show-password
             :placeholder="tt('login.password')"
             autocomplete="current-password"
-            @keyup.enter="submit"
           />
         </div>
 
@@ -56,7 +55,6 @@
               :placeholder="tt('login.captcha')"
               autocomplete="off"
               maxlength="5"
-              @keyup.enter="submit"
             />
             <button type="button" class="captcha-img" :title="tt('login.captchaRefresh')" @click="loadCaptcha">
               <img v-if="captchaUrl" :src="captchaUrl" alt="captcha" draggable="false" />
@@ -221,6 +219,10 @@ export default {
     },
     async submit() {
       if (this.busy) return;
+      if (!this.form.username.trim() || !this.form.password) {
+        ElMessage.warning(tt("login.badCredentials"));
+        return;
+      }
       this.busy = true;
       try {
         const login = await api("/api/login", { method: "POST", body: JSON.stringify({ ...this.form, captchaId: this.captchaId }) });

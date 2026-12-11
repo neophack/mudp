@@ -1,14 +1,14 @@
 <template>
   <div class="stack">
     <div class="tile-row">
-      <stat-card icon="users" tint="blue" :label="tt('users.users')" :value="(s.users || []).length" clickable @click="activeTab = 'users'" />
+      <stat-card icon="users" tint="blue" :label="tt('users.users')" :value="(s.users || []).length" clickable @click="activeTab = 'users'; userFilter = 'all'" />
       <stat-card
         icon="pending_user"
         :tint="pendingCount > 0 ? 'warn' : 'muted'"
         :label="tt('users.rolePending')"
         :value="pendingCount"
         clickable
-        @click="activeTab = 'users'"
+        @click="activeTab = 'users'; userFilter = 'pending'"
       />
       <stat-card icon="building" tint="indigo" :label="tt('users.groupsTitle')" :value="(s.groups || []).length" clickable @click="activeTab = 'groups'" />
       <stat-card icon="disks" tint="green" :label="tt('users.netdiskUsage')" :value="fmtBytes(totalUsed)" clickable @click="activeTab = 'usage'" />

@@ -49,7 +49,7 @@
         <dd>{{ (i.mounts || []).map((m) => `${m.source} → ${m.target} (${m.type}, ${m.readOnly ? "ro" : "rw"})`).join(", ") || "-" }}</dd>
       </dl>
 
-      <section class="card detail-settings">
+      <section class="sub-panel detail-settings">
         <div class="card-head">
           <h2>{{ tt("details.colEnvironment") }}</h2>
           <el-input v-model="envFilter" size="small" prefix-icon="Search" :placeholder="tt('common.search')" clearable style="width: 190px" />
@@ -58,7 +58,7 @@
         <p v-else class="hint" style="margin: 0">—</p>
       </section>
 
-      <section class="card detail-settings">
+      <section class="sub-panel detail-settings">
         <div class="card-head">
           <h2>{{ tt("details.settings") }}</h2>
           <el-button v-if="canMutate()" type="primary" size="small" :loading="saving" @click="saveSettings">{{ tt("common.save") }}</el-button>
@@ -85,10 +85,10 @@
           </el-checkbox>
         </el-checkbox-group>
         <p v-else class="hint">{{ tt("details.noCustomNets") }}</p>
-        <p class="hint" style="margin-top: 8px">{{ tt("details.netHint") }}</p>
+        <p class="hint" style="margin-top: 8px; margin-bottom: 0">{{ tt("details.netHint") }}</p>
       </section>
 
-      <section class="card detail-settings">
+      <section class="sub-panel detail-settings">
         <el-collapse @change="onRawExpand">
           <el-collapse-item :title="tt('details.rawJson')" name="raw">
             <p v-if="!rawJson" class="hint">{{ tt("details.rawHint") }}</p>
@@ -293,8 +293,8 @@ export default {
 
 <style scoped>
 .quick-jump-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
-dl.detail { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0 0 14px; font-size: 13px; }
-dl.detail dt { color: var(--muted); }
+dl.detail { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0 0 16px; font-size: 13px; padding: 12px 14px; background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-ctrl); }
+dl.detail dt { color: var(--muted); font-weight: 500; }
 dl.detail dd { margin: 0; word-break: break-word; }
 .copy-row { display: inline-flex; align-items: center; gap: 6px; }
 .detail-settings { margin-bottom: 12px; }

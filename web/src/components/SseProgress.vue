@@ -45,16 +45,19 @@ export default {
 <style scoped>
 .step { display: flex; gap: 10px; align-items: center; font-size: 13px; margin-bottom: 10px; }
 .log-output {
-  background: #0f172a;
-  color: #cbd5e1;
-  border-radius: 8px;
-  padding: 10px;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-ctrl);
+  padding: 12px 14px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 12px;
+  line-height: 1.55;
   height: 260px;
   overflow: auto;
   white-space: pre-wrap;
   word-break: break-word;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
 }
 .foot-actions { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

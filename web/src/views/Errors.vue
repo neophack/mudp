@@ -8,27 +8,24 @@
       <stat-card icon="repeat" tint="indigo" :label="tt('errors.statOccurrences')" :value="stats.occurrences ?? 0" />
     </div>
 
-    <div class="card">
-      <div class="card-head">
-        <h2>{{ tt("errors.title") }}</h2>
-        <div class="head-actions">
-          <el-input v-model="searchQuery" size="small" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 180px" />
-          <div class="filter-pills">
-            <button
-              v-for="f in kindFilters"
-              :key="f.key"
-              type="button"
-              class="filter-pill"
-              :class="{ active: kindFilter === f.key }"
-              @click="kindFilter = f.key"
-            >{{ f.label }} <span class="pill-count">{{ f.n }}</span></button>
-          </div>
-          <el-button size="small">
-            <a href="/api/admin/errors/export" download style="color: inherit; text-decoration: none">{{ tt("errors.export") }}</a>
-          </el-button>
-          <el-button size="small" type="danger" plain @click="clearAll">{{ tt("errors.clearAll") }}</el-button>
-        </div>
+    <div class="toolbar">
+      <el-input v-model="searchQuery" :placeholder="tt('common.search')" prefix-icon="Search" clearable style="width: 220px" />
+      <div class="filter-pills">
+        <button
+          v-for="f in kindFilters"
+          :key="f.key"
+          type="button"
+          class="filter-pill"
+          :class="{ active: kindFilter === f.key }"
+          @click="kindFilter = f.key"
+        >{{ f.label }} <span class="pill-count">{{ f.n }}</span></button>
       </div>
+      <div class="spacer"></div>
+      <el-button @click="exportErrors">{{ tt("errors.export") }}</el-button>
+      <el-button type="danger" plain @click="clearAll">{{ tt("errors.clearAll") }}</el-button>
+    </div>
+
+    <div class="card">
       <el-table :data="filteredEvents" size="small" :empty-text="tt('errors.noErrors')">
         <el-table-column :label="tt('errors.colKind')" :width="s.isMobile ? 80 : 100">
           <template #default="{ row }">
@@ -121,6 +118,12 @@ export default {
   },
   methods: {
     tt,
+    exportErrors() {
+      const a = document.createElement("a");
+      a.href = "/api/admin/errors/export";
+      a.download = "";
+      a.click();
+    },
     async refresh() {
       const data = await api("/api/admin/errors").catch((err) => {
         this.loadFailed = err.message;

@@ -16,10 +16,7 @@
         <el-option value="yes" :label="tt('common.gpu') + ': ' + tt('common.yes')" />
         <el-option value="no" :label="tt('common.gpu') + ': ' + tt('common.no')" />
       </el-select>
-      <el-button v-if="canMutate()" type="primary" @click="createVisible = true">
-        <el-icon style="margin-right: 4px"><Plus /></el-icon>{{ tt("action.newContainer") }}
-      </el-button>
-      <div class="filter-pills" style="margin-left: auto">
+      <div class="filter-pills">
         <button
           v-for="f in filters"
           :key="f.key"
@@ -28,6 +25,10 @@
           @click="s.containerFilter = f.key"
         >{{ f.label }} <span class="pill-count">{{ f.n }}</span></button>
       </div>
+      <div class="spacer"></div>
+      <el-button v-if="canMutate()" type="primary" @click="createVisible = true">
+        <el-icon style="margin-right: 4px"><Plus /></el-icon>{{ tt("action.newContainer").replace(/^\+\s*/, "") }}
+      </el-button>
     </div>
 
     <div v-if="selected.size > 0" class="batch-bar">
@@ -95,10 +96,10 @@
         <el-table-column v-if="!s.isMobile" :label="tt('containers.colImage')" min-width="150">
           <template #default="{ row }"><span class="secondary-line mono" :title="row.image || row.Image">{{ row.image || row.Image || "—" }}</span></template>
         </el-table-column>
-        <el-table-column v-if="!s.isMobile" :label="tt('containers.colResources')" width="165">
+        <el-table-column v-if="!s.isMobile" :label="tt('containers.colResources')" width="175">
           <template #default="{ row }">
             <div class="secondary-line tabular">{{ tt("containers.memDisk", { mem: num(row.memoryMb).toFixed(0), disk: num(row.diskMb).toFixed(0) }) }}</div>
-            <div class="secondary-line">{{ tt("containers.gpuLine", { gpu: row.gpu || "none" }) }}</div>
+            <div v-if="row.gpu && row.gpu !== 'none'" class="secondary-line">{{ tt("containers.gpuLine", { gpu: row.gpu }) }}</div>
           </template>
         </el-table-column>
         <el-table-column v-if="!s.isMobile" :label="tt('common.actions')" width="230" fixed="right" class-name="actions-col">
@@ -171,7 +172,7 @@
     <logs-dialog v-model:visible="logs.visible" :id="logs.id" :title="logs.title" />
     <terminal-dialog v-model:visible="term.visible" :id="term.id" :title="term.title" />
     <stats-dialog v-model:visible="stats.visible" :id="stats.id" :title="stats.title" />
-    <details-dialog v-model:visible="det.visible" :id="det.id" :title="det.title" />
+    <details-dialog v-model:visible="det.visible" :id="det.id" :title="det.title" @open-tool="openToolFromDetails" />
     <files-dialog v-model:visible="files.visible" :id="files.id" :title="files.title" />
   </div>
 </template>
@@ -211,6 +212,12 @@ export default {
       sheet: { visible: false, row: null },
       pendingActions: new Set(),
     };
+  },
+  mounted() {
+    if (this.$route.query.new === "1" && canMutate()) {
+      this.createVisible = true;
+      this.$router.replace({ name: "containers" });
+    }
   },
   computed: {
     ownerOptions() {

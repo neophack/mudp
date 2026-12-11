@@ -2,8 +2,8 @@
   <div class="stack">
     <div class="tile-row">
       <stat-card icon="containers" tint="blue" :label="tt('usage.colContainers')" :value="totalContainers" />
-      <stat-card icon="memory" tint="green" :label="tt('usage.colMemory')" :value="`${totalMemMb.toFixed(0)} MB`" />
-      <stat-card icon="disks" tint="orange" :label="tt('usage.colDisk')" :value="`${totalDiskMb.toFixed(0)} MB`" />
+      <stat-card icon="memory" tint="green" :label="tt('usage.colMemory')" :value="fmtMB(totalMemMb)" />
+      <stat-card icon="disks" tint="orange" :label="tt('usage.colDisk')" :value="fmtMB(totalDiskMb)" />
       <stat-card icon="hardware" tint="purple" :label="tt('usage.last24h')" :value="trends.length" />
     </div>
 
@@ -16,28 +16,28 @@
         <el-table-column :label="tt('usage.colContainers')" width="100">
           <template #default="{ row }"><span class="tabular">{{ row.containers }}</span></template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colMemory')" width="110">
-          <template #default="{ row }"><span class="tabular">{{ (row.memoryMb || 0).toFixed(0) }} MB</span></template>
+        <el-table-column :label="tt('usage.colMemory')" width="115">
+          <template #default="{ row }"><span class="tabular">{{ fmtMB(row.memoryMb) }}</span></template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colDisk')" width="110">
-          <template #default="{ row }"><span class="tabular">{{ (row.diskMb || 0).toFixed(0) }} MB</span></template>
+        <el-table-column :label="tt('usage.colDisk')" width="115">
+          <template #default="{ row }"><span class="tabular">{{ fmtMB(row.diskMb) }}</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colGpu')" min-width="110">
-          <template #default="{ row }"><span class="secondary-line" :title="row.gpu">{{ row.gpu || "none" }}</span></template>
+          <template #default="{ row }"><span class="secondary-line" :title="row.gpu">{{ row.gpu && row.gpu !== 'none' ? row.gpu : "—" }}</span></template>
         </el-table-column>
         <el-table-column :label="tt('usage.colGpuUsage')" width="105">
           <template #default="{ row }">
-            <span v-if="!row.gpu || row.gpu === 'none'" class="hint">n/a</span>
+            <span v-if="!row.gpu || row.gpu === 'none'" class="hint">—</span>
             <span v-else class="tabular">{{ (row.gpuPct || 0).toFixed(1) }}%</span>
           </template>
         </el-table-column>
-        <el-table-column :label="tt('usage.colGpuMemory')" width="140">
+        <el-table-column :label="tt('usage.colGpuMemory')" width="150">
           <template #default="{ row }">
             <template v-if="row.gpu && row.gpu !== 'none' && row.gpuMemTotalMb">
-              <div class="tabular">{{ (row.gpuMemMb || 0).toFixed(0) }} / {{ row.gpuMemTotalMb.toFixed(0) }} MB</div>
+              <div class="tabular">{{ fmtMB(row.gpuMemMb) }} / {{ fmtMB(row.gpuMemTotalMb) }}</div>
               <div class="secondary-line tabular">{{ ((row.gpuMemPct || ((row.gpuMemMb / row.gpuMemTotalMb) * 100)) || 0).toFixed(1) }}%</div>
             </template>
-            <span v-else class="hint">n/a</span>
+            <span v-else class="hint">—</span>
           </template>
         </el-table-column>
       </el-table>
@@ -84,6 +84,7 @@ import { api } from "@/api";
 import { store, isAdmin, displayName, displayNameForUsername } from "@/store";
 import { tt } from "@/i18n";
 import { registerRouteRefresh, unregisterRouteRefresh } from "@/refresh";
+import { fmtMB } from "@/utils/format";
 import SparkE from "@/components/SparkE.vue";
 import StatCard from "@/components/ui/StatCard.vue";
 
@@ -165,6 +166,7 @@ export default {
     isAdmin,
     displayName,
     displayNameForUsername,
+    fmtMB,
     async load() {
       const [history, processes, usage] = await Promise.all([
         api("/api/resources/history").catch(() => []),

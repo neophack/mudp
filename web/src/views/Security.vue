@@ -106,7 +106,7 @@
             <el-table-column :label="tt('security.colFlags')" width="120">
               <template #default="{ row }">
                 <el-tag v-if="row.isProxy || row.isHosting" size="small" type="warning">{{ row.proxyType || "vpn" }}</el-tag>
-                <el-tag v-if="row.suspicious" size="small">{{ row.suspicious }}</el-tag>
+                <el-tag v-if="row.suspicious" size="small" type="danger">{{ row.suspicious }}</el-tag>
               </template>
             </el-table-column>
           </el-table>
@@ -421,7 +421,7 @@ export default {
           { label: tt("security.colIP"), value: row.ip, mono: true },
           { label: tt("security.publicIpShort"), value: row.publicIP, mono: true },
           { label: tt("security.colLocation"), value: [row.country, row.city, row.isp].filter(Boolean).join(" · ") },
-          { label: "Timezone", value: row.clientTimezone },
+          { label: tt("mcp.colTimezone"), value: row.clientTimezone },
           { label: tt("security.colDevice"), value: [row.browser, row.os, row.deviceType, row.clientScreen, row.clientPlatform].filter(Boolean).join(" · ") },
           { label: tt("security.colFlags"), value: [row.proxyType, row.suspicious, row.failureReason].filter(Boolean).join(" · ") },
         ],
