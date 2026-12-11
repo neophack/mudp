@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -15,7 +16,9 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -26,10 +29,10 @@ import (
 
 const (
 	mcpOAuthCodeTTL       = 5 * time.Minute
+	mcpOAuthFormTTL       = 15 * time.Minute
 	mcpOAuthAccessTTL     = 24 * time.Hour
 	mcpOAuthRefreshTTL    = 90 * 24 * time.Hour
 	mcpOAuthDefaultScope  = "mcp"
-	mcpOAuthCSRFCookie    = "mudp_oauth_csrf"
 	mcpOAuthMaxBodyBytes  = 64 << 10 // 64 KiB
 	mcpOAuthMaxRedirects  = 20
 	mcpOAuthMaxClientName = 128
@@ -471,7 +474,7 @@ func (a *App) mcpOAuthAuthorizeGet(w http.ResponseWriter, r *http.Request) {
 		p.Scope = mcpOAuthDefaultScope
 	}
 
-	csrfToken, err := a.issueOAuthCSRFCookie(w, r)
+	csrfToken, err := a.issueOAuthFormToken(p)
 	if err != nil {
 		setOAuthAuthorizeCSP(w, "")
 		renderOAuthErrorPage(w, http.StatusInternalServerError, "failed to initialize authorization session")
@@ -542,19 +545,18 @@ func (a *App) mcpOAuthAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		p.Scope = mcpOAuthDefaultScope
 	}
 
-	if !verifyOAuthCSRFCookie(r, r.PostFormValue("csrf_token")) {
+	if !a.verifyOAuthFormToken(r.PostFormValue("csrf_token"), p) {
 		renderOAuthErrorPage(w, http.StatusForbidden, "invalid or expired authorization form; please retry from your MCP client")
 		return
 	}
 
 	if strings.EqualFold(strings.TrimSpace(r.PostFormValue("action")), "deny") {
-		a.clearOAuthCSRFCookie(w, r)
 		redirectOAuthError(w, r, p.RedirectURI, "access_denied", "user denied the authorization request", p.State)
 		return
 	}
 
 	reRender := func(msg string, tok *mcpTokenResolved) {
-		csrfToken, _ := a.issueOAuthCSRFCookie(w, r)
+		csrfToken, _ := a.issueOAuthFormToken(p)
 		renderOAuthConsentPage(w, http.StatusUnauthorized, oauthConsentData{
 			ClientName:   client.ClientName,
 			RedirectHost: hostOf(p.RedirectURI),
@@ -625,7 +627,6 @@ func (a *App) mcpOAuthAuthorizePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_ = a.db.PruneExpiredMCPOAuth()
-	a.clearOAuthCSRFCookie(w, r)
 
 	u, _ := url.Parse(p.RedirectURI)
 	q := u.Query()
@@ -1025,52 +1026,65 @@ func randomHex(nBytes int) (string, error) {
 	return hex.EncodeToString(b), nil
 }
 
-func (a *App) issueOAuthCSRFCookie(w http.ResponseWriter, r *http.Request) (string, error) {
-	tok, err := randomHex(16)
+var (
+	mcpOAuthFallbackOnce   sync.Once
+	mcpOAuthFallbackSecret []byte
+)
+
+func (a *App) oauthFormSecret() []byte {
+	if a.cfg.SessionSecret != "" {
+		return []byte(a.cfg.SessionSecret)
+	}
+	mcpOAuthFallbackOnce.Do(func() {
+		b := make([]byte, 32)
+		_, _ = rand.Read(b)
+		mcpOAuthFallbackSecret = b
+	})
+	return mcpOAuthFallbackSecret
+}
+
+func (a *App) signOAuthFormToken(exp, nonce string, p oauthAuthorizeParams) string {
+	m := hmac.New(sha256.New, a.oauthFormSecret())
+	m.Write([]byte("mudp-oauth-consent\x00"))
+	m.Write([]byte(exp))
+	m.Write([]byte{0})
+	m.Write([]byte(nonce))
+	m.Write([]byte{0})
+	m.Write([]byte(p.ClientID))
+	m.Write([]byte{0})
+	m.Write([]byte(p.RedirectURI))
+	m.Write([]byte{0})
+	m.Write([]byte(p.State))
+	m.Write([]byte{0})
+	m.Write([]byte(p.CodeChallenge))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// issueOAuthFormToken mints a stateless HMAC-signed form token bound to the
+// OAuth authorization parameters. Avoiding browser cookies prevents failures in
+// embedded WebViews, third-party-cookie-blocked browsers, multi-tab flows, and
+// reverse proxies that drop or mismatch Set-Cookie.
+func (a *App) issueOAuthFormToken(p oauthAuthorizeParams) (string, error) {
+	nonce, err := randomHex(16)
 	if err != nil {
 		return "", err
 	}
-	secure := middleware.RequestIsSecure(r, a.trusted)
-	if isRemoteMCP(r) {
-		secure = middleware.RequestIsSecure(r, loopbackTrusted)
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     mcpOAuthCSRFCookie,
-		Value:    tok,
-		Path:     "/oauth/authorize",
-		MaxAge:   600,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
-	return tok, nil
+	exp := strconv.FormatInt(time.Now().Add(mcpOAuthFormTTL).Unix(), 10)
+	sig := a.signOAuthFormToken(exp, nonce, p)
+	return exp + "." + nonce + "." + sig, nil
 }
 
-func verifyOAuthCSRFCookie(r *http.Request, formToken string) bool {
-	if formToken == "" {
+func (a *App) verifyOAuthFormToken(formToken string, p oauthAuthorizeParams) bool {
+	parts := strings.Split(strings.TrimSpace(formToken), ".")
+	if len(parts) != 3 || parts[0] == "" || parts[1] == "" || parts[2] == "" {
 		return false
 	}
-	c, err := r.Cookie(mcpOAuthCSRFCookie)
-	if err != nil || c.Value == "" {
+	exp, err := strconv.ParseInt(parts[0], 10, 64)
+	if err != nil || exp < time.Now().Unix() {
 		return false
 	}
-	return subtle.ConstantTimeCompare([]byte(c.Value), []byte(formToken)) == 1
-}
-
-func (a *App) clearOAuthCSRFCookie(w http.ResponseWriter, r *http.Request) {
-	secure := middleware.RequestIsSecure(r, a.trusted)
-	if isRemoteMCP(r) {
-		secure = middleware.RequestIsSecure(r, loopbackTrusted)
-	}
-	http.SetCookie(w, &http.Cookie{
-		Name:     mcpOAuthCSRFCookie,
-		Value:    "",
-		Path:     "/oauth/authorize",
-		MaxAge:   -1,
-		HttpOnly: true,
-		Secure:   secure,
-		SameSite: http.SameSiteLaxMode,
-	})
+	expected := a.signOAuthFormToken(parts[0], parts[1], p)
+	return hmac.Equal([]byte(parts[2]), []byte(expected))
 }
 
 func writeOAuthErr(w http.ResponseWriter, status int, code, desc string) {
