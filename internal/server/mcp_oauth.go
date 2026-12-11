@@ -10,7 +10,6 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"html/template"
 	"io"
 	"net"
@@ -107,20 +106,9 @@ func (a *App) mcpOAuthBaseURL(r *http.Request) string {
 	return scheme + "://" + host
 }
 
-// writeMCPUnauthorized writes a 401 response carrying the RFC 9728
-// WWW-Authenticate header so MCP clients (including Gemini) automatically
-// discover the server's OAuth 2.1 endpoints.
+// writeMCPUnauthorized writes a 401 response without OAuth WWW-Authenticate
+// resource_metadata hints so MCP clients do not auto-trigger OAuth flows.
 func (a *App) writeMCPUnauthorized(w http.ResponseWriter, r *http.Request, msg string, invalidToken bool) {
-	base := a.mcpOAuthBaseURL(r)
-	metaURL := base + "/.well-known/oauth-protected-resource"
-	if strings.HasPrefix(r.URL.Path, "/mcp/") {
-		metaURL += r.URL.Path
-	}
-	header := fmt.Sprintf(`Bearer realm="mudp-mcp", resource_metadata=%q`, metaURL)
-	if invalidToken {
-		header += `, error="invalid_token"`
-	}
-	w.Header().Set("WWW-Authenticate", header)
 	writeErr(w, http.StatusUnauthorized, msg)
 }
 

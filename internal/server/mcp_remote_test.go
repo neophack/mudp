@@ -95,7 +95,16 @@ func TestIsRemoteMCP(t *testing.T) {
 // tunnel pointed at it should not be able to reach the console or the API.
 func TestRemoteMCPRoutesSurface(t *testing.T) {
 	h := (&App{}).remoteMCPRoutes()
-	for _, path := range []string{"/", "/index.html", "/api/containers", "/api/mcp/tokens", "/metrics"} {
+	for _, path := range []string{
+		"/",
+		"/index.html",
+		"/api/containers",
+		"/api/mcp/tokens",
+		"/metrics",
+		"/.well-known/oauth-protected-resource",
+		"/.well-known/oauth-authorization-server",
+		"/oauth/authorize",
+	} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusNotFound {
