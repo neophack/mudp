@@ -114,23 +114,20 @@ func (a *App) resolveMcpContainer(w http.ResponseWriter, r *http.Request) (mcpTo
 		a.writeMCPUnauthorized(w, r, "invalid or expired token", true)
 		return mcpTokenResolved{}, false
 	}
-	// A token that works on the LAN does not automatically work from the
-	// internet: over the external listener the container must also sit on the
-	// administrator's safe network, and the request must carry a valid
-	// Authorization: Bearer credential — either a standard OAuth 2.1 access
-	// token issued via /oauth/token or the token's static external key. When
-	// absent or invalid, we respond 401 with an RFC 9728 WWW-Authenticate
-	// header so OAuth clients (such as Gemini) discover the OAuth flow.
+	// Over the external listener the container must sit on the administrator's
+	// safe network. The 256-bit {token} in the URL already authenticates the
+	// request, so clients (including Gemini without OAuth) can connect with
+	// just the URL. If an Authorization: Bearer header is explicitly provided,
+	// we still validate it against the token's external key or OAuth token.
 	if isRemoteMCP(r) {
 		if ok, reason := a.remoteMCPAllowed(r.Context(), tok.ContainerID); !ok {
 			a.recordMcpAttack(r, reason)
 			writeErr(w, http.StatusForbidden, reason)
 			return mcpTokenResolved{}, false
 		}
-		hdr := bearerTokenFromHeader(r)
-		if !a.verifyMCPBearer(hdr, tok) {
-			a.recordMcpAttack(r, "invalid or missing bearer credential")
-			a.writeMCPUnauthorized(w, r, "invalid or missing bearer credential", hdr != "")
+		if hdr := bearerTokenFromHeader(r); hdr != "" && !a.verifyMCPBearer(hdr, tok) {
+			a.recordMcpAttack(r, "invalid bearer credential")
+			a.writeMCPUnauthorized(w, r, "invalid bearer credential", true)
 			return mcpTokenResolved{}, false
 		}
 		// Capture the caller's origin so each tool call this request dispatches is

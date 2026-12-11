@@ -159,17 +159,6 @@
       </template>
       <template v-else>
         <p class="hint" style="margin-top: 0">{{ config.placeholder ? tt("mcp.notePlaceholder") : tt("mcp.noteDone") }}</p>
-        <div v-if="config.oauthClientId && config.oauthClientSecret" class="mcp-config-section">
-          <h4>{{ tt("mcp.oauthConnectTitle") }}</h4>
-          <p class="hint">{{ tt("mcp.oauthConnectHint") }}</p>
-          <code-block :code="oauthServerUrl" :title="tt('mcp.oauthServerUrl')" />
-          <div style="margin-top: 8px">
-            <code-block :code="config.oauthClientId" :title="tt('mcp.oauthClientId')" />
-          </div>
-          <div style="margin-top: 8px">
-            <code-block :code="config.oauthClientSecret" :title="tt('mcp.oauthClientSecret')" />
-          </div>
-        </div>
         <template v-if="config.remoteBase">
           <div class="mcp-config-section">
             <h4>{{ tt("mcp.whereFrom") }}</h4>
@@ -183,34 +172,18 @@
         <p v-else-if="domainPublished" class="hint">{{ tt("mcp.scopeLocalOnlyHint", { net: remote?.safeNetwork || "" }) }}</p>
         <div class="mcp-config-section">
           <div class="mcp-transport-row">
-            <h4>{{ tt("mcp.mcpConfig") }}</h4>
+            <h4>{{ tt("mcp.endpoint") }}</h4>
             <el-radio-group v-model="config.transport" size="small">
-              <el-radio-button value="sse">SSE</el-radio-button>
               <el-radio-button value="http">HTTP</el-radio-button>
+              <el-radio-button value="sse">SSE</el-radio-button>
             </el-radio-group>
           </div>
-          <code-block :code="configText" title="mcpServers.json" max-height="240px" />
+          <code-block :code="endpointFor(config.transport, activeBase)" :title="config.transport.toUpperCase()" />
           <p class="hint">{{ transportHint }}</p>
         </div>
-        <div v-if="config.externalKey" class="mcp-config-section">
-          <h4>{{ tt("mcp.oauthLoginKey") }}</h4>
-          <p class="hint">{{ tt("mcp.oauthLoginKeyHint") }}</p>
-          <code-block :code="config.externalKey" title="External Key" />
-        </div>
-        <div v-if="config.scope === 'remote'" class="mcp-config-section">
-          <h4>{{ tt("mcp.authHeader") }}</h4>
-          <template v-if="config.externalKey">
-            <p class="hint">{{ tt("mcp.authHeaderHint") }}</p>
-            <code-block :code="authHeaderJson" title="Headers JSON" />
-            <div style="margin-top: 8px">
-              <code-block :code="`Bearer ${config.externalKey}`" title="Bearer Token" />
-            </div>
-          </template>
-          <p v-else class="hint">{{ tt("mcp.noExternalKeyHint") }}</p>
-        </div>
         <div class="mcp-config-section">
-          <h4>{{ tt("mcp.endpoint") }}</h4>
-          <code-block :code="endpointFor(config.transport, activeBase)" :title="config.transport.toUpperCase()" />
+          <h4>{{ tt("mcp.mcpConfig") }}</h4>
+          <code-block :code="configText" title="mcpServers.json" max-height="240px" />
         </div>
         <div class="mcp-config-section">
           <h4>{{ tt("mcp.testCurl") }}</h4>
@@ -367,10 +340,6 @@ export default {
     activeBase() {
       return this.config.scope === "remote" && this.config.remoteBase ? this.config.remoteBase : window.location.origin;
     },
-    oauthServerUrl() {
-      const base = this.config.remoteBase || this.activeBase;
-      return `${base}/mcp/${this.config.token}`;
-    },
     labelSlug() {
       const label = this.config.label;
       return (label ? label.replace(/[^a-zA-Z0-9_-]/g, "-") : "") || "mudp-container";
@@ -380,37 +349,24 @@ export default {
         type: this.config.transport === "http" ? "http" : "sse",
         url: this.endpointFor(this.config.transport, this.activeBase),
       };
-      if (this.config.scope === "remote" && this.config.externalKey) {
-        entry.headers = { Authorization: `Bearer ${this.config.externalKey}` };
-      }
       return JSON.stringify({ mcpServers: { [this.labelSlug]: entry } }, null, 2);
-    },
-    authHeaderJson() {
-      return JSON.stringify({ Authorization: `Bearer ${this.config.externalKey}` }, null, 2);
     },
     curlExample() {
       const base = this.activeBase;
       const token = this.config.token;
-      const auth = this.config.scope === "remote" && this.config.externalKey
-        ? `  -H "Authorization: Bearer ${this.config.externalKey}" \\\n` : "";
-      const authLine = this.config.scope === "remote" && this.config.externalKey
-        ? ` \\\n  -H "Authorization: Bearer ${this.config.externalKey}"` : "";
       const binarySnip = `\n\n# Binary file upload / download (streaming, up to 512 MiB):\n` +
         `curl -X PUT "${base}/mcp/${token}/files?path=/workspace/app.bin&mode=0755" \\\n` +
-        auth +
         `  --data-binary @./app.bin\n` +
-        `curl -o app.bin "${base}/mcp/${token}/files?path=/workspace/app.bin"${authLine}`;
+        `curl -o app.bin "${base}/mcp/${token}/files?path=/workspace/app.bin"`;
       if (this.config.transport === "http") {
         return `curl -X POST "${base}/mcp/${token}" \\\n` +
           `  -H "Content-Type: application/json" \\\n` +
-          auth +
           `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` +
           binarySnip;
       }
-      return `# 1. Open SSE stream:\ncurl -N ${base}/mcp/${token}/sse${authLine}\n\n` +
+      return `# 1. Open SSE stream:\ncurl -N ${base}/mcp/${token}/sse\n\n` +
         `# 2. POST JSON-RPC request:\ncurl -X POST "${base}/mcp/${token}/messages?session=SESSION_ID" \\\n` +
         `  -H "Content-Type: application/json" \\\n` +
-        auth +
         `  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'` +
         binarySnip;
     },
@@ -450,7 +406,6 @@ export default {
         { key: "cfg", label: tt("mcp.viewConfig"), icon: "Document" },
         { key: "log", label: tt("mcp.usageLog"), icon: "DataLine" },
       ];
-      if (canMutate() && this.remotePublished) items.push({ key: "gen", label: tt("mcp.generateExternalKey"), icon: "Key" });
       if (canMutate()) items.push({ key: "del", label: tt("mcp.deleteToken"), icon: "Delete", danger: true });
       return items;
     },
@@ -571,8 +526,8 @@ export default {
         label,
         onSafeNetwork,
         remoteBase,
-        scope: remoteBase && initialScope === "remote" ? "remote" : "local",
-        transport: "sse",
+        scope: remoteBase ? "remote" : "local",
+        transport: "http",
       };
     },
     async generateKey(tk) {
