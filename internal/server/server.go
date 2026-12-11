@@ -301,6 +301,10 @@ func (a *App) Routes() http.Handler {
 	// can't call it directly from an HTTPS page without mixed-content errors).
 	r.Handle("/api/geo", a.requireRole(rankUser, a.geoLookupHandler))
 
+	// Standard MCP OAuth 2.1 discovery and authorization endpoints (RFC 9728,
+	// RFC 8414, RFC 7591, RFC 7009) for clients such as Gemini.
+	a.registerMCPOAuthRoutes(r, apiRateLimiter, loginRateLimiter)
+
 	// MCP Streamable HTTP endpoint (bearer-token authenticated, independent of
 	// the browser session — registered outside the CSRF group on purpose).
 	// Still per-IP rate limited: a stolen/guessed token would otherwise allow

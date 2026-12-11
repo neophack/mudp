@@ -99,8 +99,13 @@ func (a *App) remoteMCPRoutes() http.Handler {
 	// gives up nothing. The same loopback set resolves the visitor's real IP (and
 	// the Cloudflare geo headers travel on the same request); see loopbackTrusted.
 	limiter := middleware.DefaultAPIRateLimiter().TrustProxies(loopbackTrusted)
+	strictLimiter := middleware.StrictRateLimiter().TrustProxies(loopbackTrusted)
 
 	r.Get("/healthz", a.healthz)
+	r.Group(func(r chi.Router) {
+		r.Use(markRemoteMCP)
+		a.registerMCPOAuthRoutes(r, limiter, strictLimiter)
+	})
 	r.Group(func(r chi.Router) {
 		r.Use(limiter.Middleware)
 		r.Use(markRemoteMCP)

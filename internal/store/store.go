@@ -231,7 +231,7 @@ const (
 
 // schemaVersion is bumped whenever a new migration is added. New databases are
 // created directly at this version; existing databases are migrated forward.
-const schemaVersion = 50
+const schemaVersion = 52
 
 // executor is implemented by both *sql.DB and *sql.Tx.
 type executor interface {
@@ -298,6 +298,8 @@ var migrations = []migration{
 	{48, "add log filter indexes", migrateAddLogFilterIndexes},
 	{49, "drop mcp_tokens plaintext columns", migrateDropMCPTokenPlaintext},
 	{50, "drop netdisk_shares.password", migrateDropSharePassword},
+	{51, "create mcp oauth tables", migrateCreateMCPOAuthTables},
+	{52, "add mcp_token_id to mcp_oauth_clients", migrateMCPOAuthClientTokenID},
 }
 
 // migrateAddSessionEpoch adds the per-user session revocation counter. Zero is

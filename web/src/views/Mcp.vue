@@ -159,6 +159,17 @@
       </template>
       <template v-else>
         <p class="hint" style="margin-top: 0">{{ config.placeholder ? tt("mcp.notePlaceholder") : tt("mcp.noteDone") }}</p>
+        <div v-if="config.oauthClientId && config.oauthClientSecret" class="mcp-config-section">
+          <h4>{{ tt("mcp.oauthConnectTitle") }}</h4>
+          <p class="hint">{{ tt("mcp.oauthConnectHint") }}</p>
+          <code-block :code="oauthServerUrl" :title="tt('mcp.oauthServerUrl')" />
+          <div style="margin-top: 8px">
+            <code-block :code="config.oauthClientId" :title="tt('mcp.oauthClientId')" />
+          </div>
+          <div style="margin-top: 8px">
+            <code-block :code="config.oauthClientSecret" :title="tt('mcp.oauthClientSecret')" />
+          </div>
+        </div>
         <template v-if="config.remoteBase">
           <div class="mcp-config-section">
             <h4>{{ tt("mcp.whereFrom") }}</h4>
@@ -180,6 +191,11 @@
           </div>
           <code-block :code="configText" title="mcpServers.json" max-height="240px" />
           <p class="hint">{{ transportHint }}</p>
+        </div>
+        <div v-if="config.externalKey" class="mcp-config-section">
+          <h4>{{ tt("mcp.oauthLoginKey") }}</h4>
+          <p class="hint">{{ tt("mcp.oauthLoginKeyHint") }}</p>
+          <code-block :code="config.externalKey" title="External Key" />
         </div>
         <div v-if="config.scope === 'remote'" class="mcp-config-section">
           <h4>{{ tt("mcp.authHeader") }}</h4>
@@ -318,7 +334,8 @@ export default {
       sheet: { visible: false, row: null },
       config: {
         visible: false, oldToken: false, placeholder: false,
-        token: "", externalKey: "", name: "", label: "", tokenId: 0,
+        token: "", externalKey: "", oauthClientId: "", oauthClientSecret: "",
+        name: "", label: "", tokenId: 0,
         onSafeNetwork: false, remoteBase: "", scope: "local", transport: "sse",
       },
       usage: { visible: false, loading: false, error: "", rows: [], name: "", label: "" },
@@ -349,6 +366,10 @@ export default {
     domainPublished() { return !!(store.mcpRemote && store.mcpRemote.enabled && store.mcpRemote.baseUrl); },
     activeBase() {
       return this.config.scope === "remote" && this.config.remoteBase ? this.config.remoteBase : window.location.origin;
+    },
+    oauthServerUrl() {
+      const base = this.config.remoteBase || this.activeBase;
+      return `${base}/mcp/${this.config.token}`;
     },
     labelSlug() {
       const label = this.config.label;
@@ -496,7 +517,16 @@ export default {
         await this.refreshTokens();
         this.form = { containerId: "", label: "", expiresInHours: 0 };
         const created = (store.mcpTokens || []).find((tk) => tk.id === res.id);
-        this.openConfigRaw(res.token, "", res.label || "", false, created ? created.onSafeNetwork : false, "local");
+        this.openConfigRaw(
+          res.token,
+          res.externalKey || "",
+          res.label || "",
+          false,
+          created ? created.onSafeNetwork : false,
+          "local",
+          res.oauthClientId || "",
+          res.oauthClientSecret || ""
+        );
       } catch (err) {
         ElMessage.error(err.message || tt("mcp.createFail"));
       } finally {
@@ -526,7 +556,7 @@ export default {
         this.rotating = false;
       }
     },
-    openConfigRaw(token, externalKey, label, placeholder, onSafeNetwork, initialScope) {
+    openConfigRaw(token, externalKey, label, placeholder, onSafeNetwork, initialScope, oauthClientId = "", oauthClientSecret = "") {
       const remote = store.mcpRemote;
       const remoteBase = remote && remote.enabled && onSafeNetwork ? remote.baseUrl || "" : "";
       this.config = {
@@ -535,6 +565,8 @@ export default {
         placeholder,
         token,
         externalKey,
+        oauthClientId,
+        oauthClientSecret,
         name: "",
         label,
         onSafeNetwork,
@@ -617,11 +649,13 @@ export default {
 .mcp-step strong { width: 20px; height: 20px; border-radius: 50%; background: var(--brand); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-size: 11px; }
 .mcp-step-arrow { color: var(--muted); }
 .mcp-main-grid { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); gap: var(--gap); align-items: start; }
-.mcp-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 16px; }
-.mcp-tool-group-title { margin: 0 0 8px; font-size: 12px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
-.mcp-tool { margin-bottom: 8px; }
+.mcp-tool-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.mcp-tool-group { background: var(--surface-subtle); border: 1px solid var(--line); border-radius: var(--radius-ctrl); padding: 12px 14px; }
+.mcp-tool-group-title { margin: 0 0 10px; font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+.mcp-tool { padding: 6px 0; }
+.mcp-tool + .mcp-tool { border-top: 1px dashed var(--line); }
 .mcp-tool-name { background: var(--brand-tint); color: var(--brand); border-radius: 4px; padding: 2px 6px; font-size: 11.5px; font-weight: 600; }
-.mcp-tool-desc { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; line-height: 1.45; }
+.mcp-tool-desc { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; line-height: 1.45; }
 .card-head h2 { flex: 1; }
 .mcp-config-section { margin-bottom: 16px; }
 .mcp-config-section h4 { margin: 0 0 8px; font-size: 13px; font-weight: 650; }

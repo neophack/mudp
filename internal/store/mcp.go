@@ -52,14 +52,21 @@ func (t MCPToken) Expired() bool {
 	return time.Now().After(ts)
 }
 
-// CreateMCPToken persists a new token. tokenHash is the hex SHA-256 of the
-// cleartext returned to the client (used for lookup on incoming requests);
-// the cleartext itself is never stored. expiresAt is an RFC3339 timestamp or
-// "" for no expiry.
+// CreateMCPToken persists a new token without an external key. tokenHash is
+// the hex SHA-256 of the cleartext returned to the client (used for lookup on
+// incoming requests); the cleartext itself is never stored. expiresAt is an
+// RFC3339 timestamp or "" for no expiry.
 func (db *DB) CreateMCPToken(ownerID int64, containerID, containerName, label, tokenHash, expiresAt string) (int64, error) {
-	res, err := db.Exec(`insert into mcp_tokens(token_hash, container_id, container_name, owner_id, label, created_at, expires_at)
-		values(?,?,?,?,?,?,?)`,
-		tokenHash, containerID, containerName, ownerID, label, time.Now().Format(time.RFC3339), expiresAt)
+	return db.CreateMCPTokenWithExternalKey(ownerID, containerID, containerName, label, tokenHash, "", expiresAt)
+}
+
+// CreateMCPTokenWithExternalKey persists a new token together with its initial
+// external key hash in a single insert. Both secrets are stored as SHA-256
+// hashes only; cleartexts are never persisted.
+func (db *DB) CreateMCPTokenWithExternalKey(ownerID int64, containerID, containerName, label, tokenHash, externalKeyHash, expiresAt string) (int64, error) {
+	res, err := db.Exec(`insert into mcp_tokens(token_hash, external_key_hash, container_id, container_name, owner_id, label, created_at, expires_at)
+		values(?,?,?,?,?,?,?,?)`,
+		tokenHash, externalKeyHash, containerID, containerName, ownerID, label, time.Now().Format(time.RFC3339), expiresAt)
 	if err != nil {
 		return 0, err
 	}
@@ -132,12 +139,12 @@ func scanMCPTokens(rows *sql.Rows) ([]MCPToken, error) {
 
 // MCPTokenByID returns the token with the given id, or sql.ErrNoRows when no
 // token matches. Used to capture audit details before a token is deleted or
-// rotated.
+// rotated, and to resolve pre-registered OAuth clients bound to a token.
 func (db *DB) MCPTokenByID(id int64) (MCPToken, error) {
 	var t MCPToken
-	err := db.QueryRow(`select id, container_id, container_name, owner_id, label, created_at, last_used_at, expires_at
+	err := db.QueryRow(`select id, container_id, container_name, owner_id, label, created_at, last_used_at, expires_at, external_key_hash
 		from mcp_tokens where id=?`, id).Scan(
-		&t.ID, &t.ContainerID, &t.ContainerName, &t.OwnerID, &t.Label, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt)
+		&t.ID, &t.ContainerID, &t.ContainerName, &t.OwnerID, &t.Label, &t.CreatedAt, &t.LastUsedAt, &t.ExpiresAt, &t.ExternalKeyHash)
 	if err != nil {
 		return MCPToken{}, err
 	}
@@ -177,6 +184,7 @@ func (db *DB) RotateMCPToken(userID int64, admin bool, tokenID int64, tokenHash 
 		if n == 0 {
 			return errors.New("token not found")
 		}
+		_ = db.RevokeMCPOAuthTokensForMCPToken(tokenID)
 		return nil
 	}
 	res, err := db.Exec(`update mcp_tokens set token_hash=?, last_used_at='' where id=? and owner_id=?`, tokenHash, tokenID, userID)
@@ -187,6 +195,7 @@ func (db *DB) RotateMCPToken(userID int64, admin bool, tokenID int64, tokenHash 
 	if n == 0 {
 		return errors.New("token not found")
 	}
+	_ = db.RevokeMCPOAuthTokensForMCPToken(tokenID)
 	return nil
 }
 

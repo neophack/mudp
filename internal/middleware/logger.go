@@ -35,7 +35,7 @@ func RequestLogger(next http.Handler) http.Handler {
 // session, and /pan/{token} grants access to a netdisk share. Either one in a
 // log file is equivalent to a password in a log file.
 func redactPath(path string) string {
-	for _, prefix := range []string{"/mcp/", "/pan/"} {
+	for _, prefix := range []string{"/.well-known/oauth-protected-resource/mcp/", "/mcp/", "/pan/"} {
 		if !strings.HasPrefix(path, prefix) {
 			continue
 		}

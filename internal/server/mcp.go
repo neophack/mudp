@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
-	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -84,7 +83,7 @@ func (a *App) resolveMcpContainer(w http.ResponseWriter, r *http.Request) (mcpTo
 		if isRemoteMCP(r) {
 			a.recordMcpAttack(r, "no token supplied")
 		}
-		writeErr(w, http.StatusUnauthorized, "token required")
+		a.writeMCPUnauthorized(w, r, "token required", false)
 		return mcpTokenResolved{}, false
 	}
 	tok, err := a.resolveMCPToken(token)
@@ -92,7 +91,7 @@ func (a *App) resolveMcpContainer(w http.ResponseWriter, r *http.Request) (mcpTo
 		if isRemoteMCP(r) {
 			a.recordMcpAttack(r, "invalid or expired token")
 		}
-		writeErr(w, http.StatusUnauthorized, "invalid or expired token")
+		a.writeMCPUnauthorized(w, r, "invalid or expired token", false)
 		return mcpTokenResolved{}, false
 	}
 	if owner := a.docker.ManagedOwner(r.Context(), tok.ContainerID); owner == "" {
@@ -112,30 +111,26 @@ func (a *App) resolveMcpContainer(w http.ResponseWriter, r *http.Request) (mcpTo
 		if isRemoteMCP(r) {
 			a.recordMcpAttack(r, "token owner no longer permitted")
 		}
-		writeErr(w, http.StatusUnauthorized, "invalid or expired token")
+		a.writeMCPUnauthorized(w, r, "invalid or expired token", true)
 		return mcpTokenResolved{}, false
 	}
 	// A token that works on the LAN does not automatically work from the
 	// internet: over the external listener the container must also sit on the
-	// administrator's safe network, and the request must also carry the
-	// token's external key as an Authorization: Bearer header. That header is
-	// a secret separate from the token embedded in this URL — a URL that
-	// leaks through a tunnel's or proxy's access log cannot by itself
-	// authenticate a remote request. See mcp_remote.go.
+	// administrator's safe network, and the request must carry a valid
+	// Authorization: Bearer credential — either a standard OAuth 2.1 access
+	// token issued via /oauth/token or the token's static external key. When
+	// absent or invalid, we respond 401 with an RFC 9728 WWW-Authenticate
+	// header so OAuth clients (such as Gemini) discover the OAuth flow.
 	if isRemoteMCP(r) {
 		if ok, reason := a.remoteMCPAllowed(r.Context(), tok.ContainerID); !ok {
 			a.recordMcpAttack(r, reason)
 			writeErr(w, http.StatusForbidden, reason)
 			return mcpTokenResolved{}, false
 		}
-		if tok.externalKeyHash == "" {
-			a.recordMcpAttack(r, "no external key generated for token")
-			writeErr(w, http.StatusForbidden, "external access requires generating an external key for this token")
-			return mcpTokenResolved{}, false
-		}
-		if hdr := bearerTokenFromHeader(r); hdr == "" || subtle.ConstantTimeCompare([]byte(sha256Hex(hdr)), []byte(tok.externalKeyHash)) != 1 {
-			a.recordMcpAttack(r, "invalid or missing external key")
-			writeErr(w, http.StatusUnauthorized, "invalid or missing external key")
+		hdr := bearerTokenFromHeader(r)
+		if !a.verifyMCPBearer(hdr, tok) {
+			a.recordMcpAttack(r, "invalid or missing bearer credential")
+			a.writeMCPUnauthorized(w, r, "invalid or missing bearer credential", hdr != "")
 			return mcpTokenResolved{}, false
 		}
 		// Capture the caller's origin so each tool call this request dispatches is
@@ -461,23 +456,40 @@ func (a *App) mcpTokenCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
+	extCleartext, extHash, err := generateMCPExternalKey()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
 	var expiresAt string
 	if req.ExpiresInHours > 0 {
 		expiresAt = time.Now().Add(time.Duration(req.ExpiresInHours) * time.Hour).Format(time.RFC3339)
 	}
 	containerName := a.docker.ContainerName(r.Context(), req.ContainerID)
-	id, err := a.db.CreateMCPToken(u.ID, req.ContainerID, containerName, req.Label, hash, expiresAt)
+	id, err := a.db.CreateMCPTokenWithExternalKey(u.ID, req.ContainerID, containerName, req.Label, hash, extHash, expiresAt)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	clientLabel := containerName
+	if req.Label != "" {
+		clientLabel += " (" + req.Label + ")"
+	}
+	oauthClientID, oauthClientSecret, err := a.createPreRegisteredOAuthClient(id, clientLabel)
 	if err != nil {
 		writeErr(w, http.StatusInternalServerError, err.Error())
 		return
 	}
 	a.record(r, "mcp.token.create", containerName+"#"+req.Label)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"id":          id,
-		"token":       cleartext,
-		"containerId": req.ContainerID,
-		"label":       req.Label,
-		"expiresAt":   expiresAt,
+		"id":                id,
+		"token":             cleartext,
+		"externalKey":       extCleartext,
+		"oauthClientId":     oauthClientID,
+		"oauthClientSecret": oauthClientSecret,
+		"containerId":       req.ContainerID,
+		"label":             req.Label,
+		"expiresAt":         expiresAt,
 	})
 }
 
